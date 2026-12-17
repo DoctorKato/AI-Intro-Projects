@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>人工智能概论 · 三个项目研究</title>
+<meta name="description" content="人工智能概论课程项目研究：围棋国手、语音识别、AI绘画大师。三个项目，三种视角，三份网页研究报告。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;900&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f3efe7; --ink:#1d1913; --muted:#7a7264; --line:#d9d2c4;
+    --red:#a8422f; --teal:#0f6d5c; --blue:#2b4acb;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  .wrap{max-width:1200px;margin:0 auto;padding:0 40px}
+  @media(max-width:700px){.wrap{padding:0 20px}}
+
+  /* ---------- header ---------- */
+  header{
+    position:sticky;top:0;z-index:50;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:18px 40px;background:rgba(243,239,231,.85);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  @media(max-width:700px){header{padding:14px 20px}}
+  .brand{
+    font-family:"Noto Serif SC",serif;font-weight:900;font-size:1.05rem;
+    letter-spacing:.06em;text-decoration:none;color:var(--ink);
+  }
+  .brand small{display:block;font-family:"Noto Sans SC",sans-serif;font-weight:400;font-size:.68rem;color:var(--muted);letter-spacing:.12em;margin-top:2px}
+  .course{
+    font-size:.8rem;color:var(--muted);letter-spacing:.08em;text-align:right;
+  }
+  @media(max-width:700px){.course{display:none}}
+
+  /* ---------- hero ---------- */
+  .hero{min-height:72vh;display:flex;flex-direction:column;justify-content:flex-end;padding:12vh 0 8vh}
+  .kicker{
+    font-family:"Space Grotesk",monospace;font-size:.82rem;letter-spacing:.28em;
+    color:var(--muted);text-transform:uppercase;margin-bottom:2.2rem;
+  }
+  .hero h1{
+    font-family:"Noto Serif SC",serif;font-weight:900;
+    font-size:clamp(2.6rem,7vw,5.6rem);line-height:1.12;letter-spacing:.02em;
+    max-width:14em;
+  }
+  .hero h1 .thin{font-weight:600;color:var(--muted)}
+  .hero p{
+    margin-top:2rem;max-width:36em;font-size:clamp(.95rem,1.4vw,1.08rem);
+    line-height:1.9;color:var(--muted);
+  }
+  .hero-foot{
+    margin-top:4.5rem;padding-top:1.4rem;border-top:1px solid var(--line);
+    display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;
+    font-size:.8rem;letter-spacing:.1em;color:var(--muted);
+    font-family:"Space Grotesk",monospace;text-transform:uppercase;
+  }
+  .hero-foot span{white-space:nowrap}
+
+  /* ---------- cards ---------- */
+  .projects{padding:4vh 0 10vh}
+  .card{
+    display:block;text-decoration:none;color:var(--ink);
+    border-top:1px solid var(--line);
+    padding:clamp(1.6rem,4vw,3rem) 0;
+    position:relative;overflow:hidden;
+  }
+  .card:last-child{border-bottom:1px solid var(--line)}
+  .card .no{
+    font-family:"Space Grotesk",monospace;font-size:.82rem;letter-spacing:.24em;
+    color:var(--muted);text-transform:uppercase;
+  }
+  .card .title{
+    font-family:"Noto Serif SC",serif;font-weight:900;
+    font-size:clamp(2rem,5.5vw,4.2rem);letter-spacing:.02em;
+    margin:.9rem 0 .6rem;display:flex;align-items:baseline;gap:.6em;flex-wrap:wrap;
+  }
+  .card .title .cat{font-size:clamp(.8rem,1.6vw,1rem);color:var(--muted);font-family:"Noto Sans SC",sans-serif;font-weight:400;letter-spacing:.1em}
+  .card .desc{
+    max-width:44em;color:var(--muted);font-size:clamp(.88rem,1.3vw,.98rem);line-height:1.85;
+  }
+  .card .arrow{
+    position:absolute;right:0;top:clamp(1.6rem,4vw,3rem);
+    width:56px;height:56px;border:1px solid var(--line);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    transition:background .35s ease,color .35s ease,border-color .35s ease;
+    font-size:1.1rem;
+  }
+  @media(max-width:700px){.card .arrow{display:none}}
+  .card .dot{
+    display:inline-block;width:.55em;height:.55em;border-radius:50%;margin-right:.45em;vertical-align:middle;
+  }
+  .card::after{
+    content:"";position:absolute;left:0;bottom:0;height:3px;width:0;
+    transition:width .5s cubic-bezier(.22,.61,.36,1);
+  }
+  .card:hover::after{width:100%}
+  .card.go::after{background:var(--red)}
+  .card.voice::after{background:var(--teal)}
+  .card.paint::after{background:var(--blue)}
+  .card.go:hover .arrow{background:var(--red);border-color:var(--red);color:#f7f2e9;transform:translateY(-3px)}
+  .card.voice:hover .arrow{background:var(--teal);border-color:var(--teal);color:#f7f2e9;transform:translateY(-3px)}
+  .card.paint:hover .arrow{background:var(--blue);border-color:var(--blue);color:#f7f2e9;transform:translateY(-3px)}
+  .card.go .dot{background:var(--red)}
+  .card.voice .dot{background:var(--teal)}
+  .card.paint .dot{background:var(--blue)}
+
+  /* ---------- footer ---------- */
+  footer{border-top:1px solid var(--line);padding:3.5rem 0 4rem;font-size:.8rem;color:var(--muted);line-height:2}
+  footer .cols{display:flex;gap:60px;flex-wrap:wrap;justify-content:space-between}
+  footer h3{font-family:"Space Grotesk",monospace;font-size:.75rem;letter-spacing:.22em;text-transform:uppercase;color:var(--ink);margin-bottom:1rem}
+  footer a{color:var(--muted);text-decoration:none;border-bottom:1px solid transparent;transition:color .25s,border-color .25s}
+  footer a:hover{color:var(--ink);border-color:var(--ink)}
+  footer .credit{margin-top:3rem;padding-top:1.4rem;border-top:1px solid var(--line);letter-spacing:.05em}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="index.html">人工智能概论<small>三个项目 · 三份研究</small></a>
+  <div class="course">参考教材 《人工智能通识》 · 清华大学出版社</div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="kicker" data-hero>Introduction to AI · 项目研究</div>
+      <h1 data-hero>从棋盘、声波与画笔，<br>看见<span class="thin">三种机器智能</span></h1>
+      <p data-hero>本页面收录《人工智能概论》课程的三份项目研究报告。三个项目分属博弈决策、语音理解与图像生成，各以独立的网页呈现：一段历史，一套原理，一些仍然开放的问题。</p>
+      <div class="hero-foot" data-hero>
+        <span>3 Projects</span>
+        <span>4 Rounds of Research</span>
+        <span>2026</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="projects">
+    <div class="wrap">
+      <a class="card go" href="go.html">
+        <div class="no" data-r>No.32 · 博弈决策</div>
+        <div class="title" data-r><span class="dot"></span>围棋国手<span class="cat">AlphaGo 与一场人机对弈</span></div>
+        <p class="desc" data-r>2016 年，一个程序在棋盘上击败了世界冠军。它如何思考？又教会了我们什么？</p>
+        <div class="arrow" data-r>→</div>
+      </a>
+      <a class="card voice" href="voice.html">
+        <div class="no" data-r>No.26 · 语音理解</div>
+        <div class="title" data-r><span class="dot"></span>语音识别<span class="cat">让机器听懂世界</span></div>
+        <p class="desc" data-r>从 1952 年只能听懂 10 个数字，到今天一句方言即可转成文字——机器学会听，用了七十年。</p>
+        <div class="arrow" data-r>→</div>
+      </a>
+      <a class="card paint" href="paint.html">
+        <div class="no" data-r>No.24 · 图像生成</div>
+        <div class="title" data-r><span class="dot"></span>AI绘画大师<span class="cat">当机器拿起画笔</span></div>
+        <p class="desc" data-r>一台不会拿笔的机器，学会了画画。它画的是艺术，还是概率？</p>
+        <div class="arrow" data-r>→</div>
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h3>课程</h3>
+        人工智能概论 · 项目研究报告<br>参考教材：《人工智能通识》王东、马少平 著<br>清华大学出版社 · 2025年1月
+      </div>
+      <div>
+        <h3>项目</h3>
+        <a href="go.html">围棋国手</a> · <a href="voice.html">语音识别</a> · <a href="paint.html">AI绘画大师</a>
+      </div>
+      <div>
+        <h3>部署</h3>
+        GitHub Pages · github.com/DoctorKato
+      </div>
+    </div>
+    <div class="credit">每个项目页末列有全部参考资料与数据来源。页面由 HTML / CSS / GSAP 构建，支持移动端与桌面端浏览。</div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"></script>
+<script>
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduced && window.gsap) {
+    const tl = gsap.timeline({ defaults: { ease: "power3.out", duration: 0.9 } });
+    tl.from("[data-hero]", { y: 36, autoAlpha: 0, stagger: 0.12 }, 0.15);
+    tl.from("[data-r]", { y: 24, autoAlpha: 0, stagger: 0.08 }, "-=0.4");
+  }
+</script>
+</body>
+</html>

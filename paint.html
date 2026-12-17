@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI绘画大师 · 当机器拿起画笔</title>
+<meta name="description" content="人工智能概论项目研究：AI绘画大师。从AARON到扩散模型——生成对抗网络、去噪扩散与文本引导，机器如何学会作画，以及画作的版权之争。">
+<meta name="theme-color" content="#f7f2e7">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700;900&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f7f2e7; --frame:#fffdf6; --ink:#201b13; --muted:#6f675c;
+    --line:#ddd4c2; --blue:#2b4acb; --terra:#c05b2e;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden; line-height:1.8;
+  }
+  .wrap{max-width:1200px;margin:0 auto;padding:0 40px}
+  @media(max-width:700px){.wrap{padding:0 20px}}
+  .serif{font-family:"Noto Serif SC",serif}
+  .mono{font-family:"JetBrains Mono",monospace}
+
+  /* ---------- nav ---------- */
+  nav{
+    position:fixed;top:0;left:0;right:0;z-index:100;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 40px;background:rgba(247,242,231,.88);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  @media(max-width:700px){nav{padding:12px 20px}}
+  .nav-brand{font-family:"Noto Serif SC",serif;font-weight:900;font-size:1rem;letter-spacing:.08em;text-decoration:none}
+  .nav-brand b{color:var(--blue)}
+  .nav-links{display:flex;gap:28px}
+  .nav-links a{text-decoration:none;font-size:.8rem;letter-spacing:.1em;color:var(--muted);position:relative;padding:6px 0;transition:color .25s}
+  .nav-links a::after{content:"";position:absolute;left:0;bottom:0;height:1px;width:0;background:var(--blue);transition:width .3s ease}
+  .nav-links a:hover{color:var(--ink)}
+  .nav-links a:hover::after{width:100%}
+  @media(max-width:900px){.nav-links{display:none}}
+  .nav-back{font-family:"JetBrains Mono",monospace;font-size:.75rem;letter-spacing:.16em;color:var(--muted);text-decoration:none;transition:color .25s}
+  .nav-back:hover{color:var(--ink)}
+
+  /* ---------- hero ---------- */
+  .hero{
+    position:relative;min-height:100svh;
+    padding:110px max(40px,calc((100vw - 1200px)/2)) 60px;
+    display:flex;align-items:center;
+  }
+  .hero .wrap{max-width:none;padding:0;display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(2rem,5vw,4rem);align-items:center}
+  @media(max-width:900px){.hero .wrap{grid-template-columns:1fr}}
+  .kicker{font-family:"JetBrains Mono",monospace;font-size:.78rem;letter-spacing:.3em;color:var(--blue);text-transform:uppercase;margin-bottom:1.6rem}
+  .hero h1{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(2.8rem,7.4vw,5.8rem);line-height:1.12;letter-spacing:.02em}
+  .hero h1 .char{display:inline-block}
+  .hero h1 em{font-style:normal;color:var(--blue)}
+  .hero .sub{margin-top:1.8rem;font-size:clamp(1rem,1.6vw,1.15rem);color:var(--muted);max-width:30em}
+  .hero .fact{margin-top:2.6rem;padding-top:1.2rem;border-top:1px solid var(--line);display:flex;gap:36px;flex-wrap:wrap}
+  .fact .num{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:1.55rem}
+  .fact .num em{font-style:normal;color:var(--blue)}
+  .fact .lab{font-size:.72rem;color:var(--muted);letter-spacing:.14em;margin-top:2px}
+  .hero .hint-note{font-size:.78rem;color:var(--muted);letter-spacing:.1em;margin-top:1.4rem}
+  .art-frame{
+    background:var(--frame);border:1px solid var(--line);
+    box-shadow:0 24px 60px -30px rgba(32,27,19,.35);
+    padding:14px 14px 0;position:relative;
+  }
+  .art-inner{position:relative;overflow:hidden}
+  .art-inner svg{display:block;width:100%;height:auto}
+  #heroArt{filter:blur(22px) saturate(1.15);will-change:filter}
+  .noise{position:absolute;inset:0;pointer-events:none;opacity:.5;mix-blend-mode:overlay}
+  .plate{
+    display:flex;justify-content:space-between;align-items:baseline;gap:16px;
+    padding:14px 4px 16px;font-family:"JetBrains Mono",monospace;font-size:.68rem;
+    letter-spacing:.18em;color:var(--muted);text-transform:uppercase;
+  }
+  .plate b{color:var(--ink)}
+  .scroll-hint{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);font-family:"JetBrains Mono",monospace;font-size:.68rem;letter-spacing:.3em;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px}
+  .scroll-hint::after{content:"";width:1px;height:44px;background:var(--line);animation:hint 2.2s ease-in-out infinite}
+  @keyframes hint{0%,100%{transform:scaleY(.4);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}}
+  @media(max-width:900px){.scroll-hint{display:none}}
+
+  /* ---------- section base ---------- */
+  section{padding:13vh 0}
+  .sec-head{margin-bottom:clamp(2.4rem,5vh,4rem)}
+  .sec-no{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.3em;color:var(--blue);text-transform:uppercase}
+  .sec-head h2{font-family:"Noto Serif SC",serif;font-weight:900;margin-top:.8rem;font-size:clamp(1.9rem,4.4vw,3.2rem);line-height:1.22;letter-spacing:.02em}
+  .sec-head p{color:var(--muted);max-width:42em;margin-top:1rem;font-size:.98rem}
+
+  /* ---------- precursors ---------- */
+  .pre-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(1.4rem,3vw,2.4rem)}
+  @media(max-width:900px){.pre-grid{grid-template-columns:1fr}}
+  .pre-card{border-top:2px solid var(--ink);padding-top:1.4rem}
+  .pre-card .yr{font-family:"JetBrains Mono",monospace;font-size:1rem;font-weight:700;color:var(--blue);letter-spacing:.06em}
+  .pre-card h3{font-family:"Noto Serif SC",serif;font-weight:900;font-size:1.4rem;margin:.6rem 0 .5rem}
+  .pre-card .who{font-family:"JetBrains Mono",monospace;font-size:.7rem;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}
+  .pre-card p{color:var(--muted);font-size:.9rem;margin-top:.8rem}
+  .pre-card .vis{height:120px;margin-top:1.2rem;background:var(--frame);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .pre-card .vis svg{width:100%;height:100%}
+
+  /* ---------- gallery (pinned horizontal) ---------- */
+  .gallery{background:var(--ink);color:var(--frame);position:relative}
+  .gallery .wrap{max-width:none}
+  .g-pin{height:100svh;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+  .g-head{
+    display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:12px;
+    padding:0 max(40px,calc((100vw - 1200px)/2)) 2rem;
+  }
+  .g-head .no{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.3em;color:var(--blue);text-transform:uppercase}
+  .g-head h2{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(1.6rem,3.6vw,2.6rem);margin-top:.5rem}
+  .g-head .drag{font-family:"JetBrains Mono",monospace;font-size:.7rem;letter-spacing:.24em;color:rgba(255,253,246,.45);text-transform:uppercase}
+  .g-track{display:flex;gap:clamp(1.6rem,3vw,2.6rem);padding:1rem max(40px,calc((100vw - 1200px)/2)) 4rem;width:max-content}
+  .g-frame{width:min(74vw,380px);flex:0 0 auto}
+  .g-art{background:var(--frame);border:1px solid rgba(255,253,246,.14);padding:12px 12px 0}
+  .g-art svg{display:block;width:100%;height:auto}
+  .g-label{padding:12px 4px;font-family:"JetBrains Mono",monospace;font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,253,246,.55);display:flex;justify-content:space-between;gap:12px}
+  .g-label b{color:var(--frame)}
+  .g-note{color:rgba(255,253,246,.72);font-size:.86rem;line-height:1.9;margin-top:.4rem;padding:0 4px}
+  .g-stack{display:none;flex-direction:column;gap:3rem;padding:80px 20px}
+  @media(max-width:900px){
+    .g-pin{display:none}
+    .g-stack{display:flex}
+    .g-frame{width:100%}
+  }
+
+  /* ---------- diffusion steps ---------- */
+  .steps{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(.9rem,2vw,1.6rem);align-items:start}
+  @media(max-width:900px){.steps{grid-template-columns:1fr 1fr;gap:1.2rem}}
+  @media(max-width:520px){.steps{grid-template-columns:1fr}}
+  .step{border-top:2px solid var(--line);padding-top:1rem;position:relative;transition:border-color .4s}
+  .step.on{border-color:var(--blue)}
+  .step .sn{font-family:"JetBrains Mono",monospace;font-size:.72rem;color:var(--blue);letter-spacing:.2em}
+  .step .svis{background:var(--frame);border:1px solid var(--line);margin:.9rem 0 .7rem;position:relative;overflow:hidden}
+  .step .svis svg{display:block;width:100%;height:auto}
+  .step p{font-size:.8rem;color:var(--muted)}
+  .prompt-line{
+    margin-top:2.6rem;background:var(--frame);border:1px solid var(--line);
+    padding:1.2rem 1.6rem;display:flex;gap:16px;align-items:center;flex-wrap:wrap;
+  }
+  .prompt-line .pl-tag{font-family:"JetBrains Mono",monospace;font-size:.7rem;letter-spacing:.22em;color:var(--blue);text-transform:uppercase}
+  .prompt-line .pl-txt{font-family:"Noto Serif SC",serif;font-weight:600;font-size:1.05rem}
+  .prompt-line .pl-note{font-size:.8rem;color:var(--muted);margin-left:auto}
+
+  /* ---------- studios ---------- */
+  .st-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+  @media(max-width:900px){.st-grid{grid-template-columns:1fr}}
+  .st{background:var(--bg);padding:clamp(1.5rem,3vw,2.2rem);transition:background .35s ease}
+  .st:hover{background:var(--frame)}
+  .st .tag{font-family:"JetBrains Mono",monospace;font-size:.68rem;letter-spacing:.22em;color:var(--blue);text-transform:uppercase}
+  .st h3{font-family:"Noto Serif SC",serif;font-weight:900;font-size:1.45rem;margin:.8rem 0 .5rem}
+  .st .meta{font-family:"JetBrains Mono",monospace;font-size:.72rem;color:var(--muted);letter-spacing:.1em}
+  .st p{color:var(--muted);font-size:.88rem;margin-top:.8rem}
+  .st .line{width:26px;height:2px;background:var(--blue);margin-top:1.3rem;transition:width .4s ease}
+  .st:hover .line{width:60px}
+
+  /* ---------- copyright ---------- */
+  .rights{background:var(--frame);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .r-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,5rem)}
+  @media(max-width:900px){.r-grid{grid-template-columns:1fr}}
+  .r-item{padding:1.5rem 0;border-top:1px solid var(--line);display:grid;grid-template-columns:92px 1fr;gap:20px;align-items:start}
+  .r-item:last-child{border-bottom:1px solid var(--line)}
+  .r-item .yr{font-family:"JetBrains Mono",monospace;font-size:.9rem;font-weight:700;color:var(--blue)}
+  .r-item h3{font-family:"Noto Serif SC",serif;font-weight:700;font-size:1.12rem;margin-bottom:.4rem}
+  .r-item p{color:var(--muted);font-size:.9rem}
+  .think-q{
+    background:var(--bg);border:1px solid var(--line);padding:clamp(1.8rem,3.5vw,2.6rem);
+    align-self:start;position:sticky;top:110px;
+  }
+  .think-q .tag{font-family:"JetBrains Mono",monospace;font-size:.7rem;letter-spacing:.26em;color:var(--blue);text-transform:uppercase}
+  .think-q h3{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(1.4rem,2.6vw,1.8rem);line-height:1.5;margin:1.2rem 0 1rem}
+  .think-q p{color:var(--muted);font-size:.9rem}
+  @media(max-width:900px){.think-q{position:static}}
+
+  /* ---------- footer ---------- */
+  footer{border-top:1px solid var(--line);padding:5vh 0 6vh}
+  .f-grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:clamp(2rem,4vw,4rem)}
+  @media(max-width:900px){.f-grid{grid-template-columns:1fr}}
+  footer h3{font-family:"JetBrains Mono",monospace;font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;margin-bottom:1.2rem}
+  footer p,footer li{font-size:.82rem;color:var(--muted);line-height:2}
+  .refs{list-style:none;counter-reset:ref}
+  .refs li{counter-increment:ref;position:relative;padding-left:2.2em}
+  .refs li::before{content:counter(ref,decimal-leading-zero);position:absolute;left:0;font-family:"JetBrains Mono",monospace;font-size:.7rem;color:var(--blue)}
+  .refs a{color:var(--muted);text-decoration:none;border-bottom:1px solid var(--line);transition:color .25s,border-color .25s}
+  .refs a:hover{color:var(--ink);border-color:var(--blue)}
+  .credit{margin-top:3.5rem;padding-top:1.6rem;border-top:1px solid var(--line);font-size:.75rem;color:var(--muted);letter-spacing:.06em;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-brand" href="index.html">AI绘画大师<b>·</b>Studio</a>
+  <div class="nav-links">
+    <a href="#pre">画笔的前身</a>
+    <a href="#gallery">画廊编年</a>
+    <a href="#steps">它如何作画</a>
+    <a href="#studios">三大画室</a>
+    <a href="#rights">画作属于谁</a>
+  </div>
+  <a class="nav-back" href="index.html">三项目 →</a>
+</nav>
+
+<main>
+  <!-- ================= HERO ================= -->
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <div class="kicker" data-hero>项目 24 · 图像生成</div>
+        <h1 id="heroTitle" data-hero>当机器<br>拿起<em>画笔</em></h1>
+        <p class="sub" data-hero>它没有手，没有颜料，没有上过一堂美术课。它只见过数以亿计的图像，然后从一团噪声里，画出了自己的画。</p>
+        <div class="fact" data-hero>
+          <div><div class="num"><em>2022</em></div><div class="lab">AI绘画大爆发之年</div></div>
+          <div><div class="num"><em>8 月</em></div><div class="lab">《太空歌剧院》获艺术比赛一等奖</div></div>
+          <div><div class="num">1.6<em>万</em>块</div><div class="lab">2012 年谷歌画猫实验的 CPU 数</div></div>
+        </div>
+        <div class="hint-note" data-hero>↓ 向下滚动，看着这幅画从噪声中浮现</div>
+      </div>
+      <div class="art-frame" data-hero>
+        <div class="art-inner">
+          <svg id="heroArt" viewBox="0 0 480 560" aria-label="抽象风景画：雪夜山村，一轮月亮，层叠远山与几间小屋">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1b2a5e"/><stop offset="55%" stop-color="#3c5a9c"/><stop offset="100%" stop-color="#8fb0d8"/>
+              </linearGradient>
+              <linearGradient id="mt1" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#2c3e6b"/><stop offset="100%" stop-color="#4a5f8f"/>
+              </linearGradient>
+              <linearGradient id="mt2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#41548a"/><stop offset="100%" stop-color="#6a7fae"/>
+              </linearGradient>
+              <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#dbe7f5"/><stop offset="100%" stop-color="#f2f6fb"/>
+              </linearGradient>
+            </defs>
+            <rect width="480" height="560" fill="url(#sky)"/>
+            <circle cx="348" cy="118" r="46" fill="#f4efdf"/>
+            <circle cx="348" cy="118" r="46" fill="none" stroke="#f4efdf" stroke-opacity=".4" stroke-width="10"/>
+            <path d="M0 300 L90 190 L170 300 Z" fill="url(#mt1)" opacity=".85"/>
+            <path d="M110 330 L230 150 L330 300 Z" fill="url(#mt2)" opacity=".9"/>
+            <path d="M260 340 L360 210 L480 330 L480 560 L0 560 L0 340 Z" fill="url(#snow)"/>
+            <g fill="#26304d" opacity=".9">
+              <rect x="70" y="380" width="52" height="40"/><path d="M58 380 L96 348 L134 380 Z"/>
+              <rect x="300" y="400" width="46" height="36"/><path d="M290 400 L323 372 L356 400 Z"/>
+              <rect x="388" y="392" width="40" height="32"/><path d="M380 392 L408 368 L436 392 Z"/>
+            </g>
+            <rect x="92" y="398" width="10" height="12" fill="#f2c56b"/>
+            <rect x="322" y="416" width="9" height="11" fill="#f2c56b"/>
+            <g fill="#f2f6fb" opacity=".9">
+              <circle cx="60" cy="120" r="2.4"/><circle cx="120" cy="60" r="2"/><circle cx="200" cy="100" r="2.6"/>
+              <circle cx="280" cy="70" r="2"/><circle cx="430" cy="130" r="2.4"/><circle cx="470" cy="90" r="1.8"/>
+              <circle cx="30" cy="220" r="2"/><circle cx="420" cy="240" r="2.2"/><circle cx="150" cy="180" r="1.8"/>
+            </g>
+            <path d="M0 470 Q 120 440 240 470 T 480 470 L480 560 L0 560 Z" fill="#ffffff" opacity=".55"/>
+          </svg>
+          <svg class="noise" id="heroNoise" viewBox="0 0 480 560" preserveAspectRatio="none" aria-hidden="true">
+            <filter id="fuzz"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2"/><feColorMatrix type="saturate" values="0"/></filter>
+            <rect width="480" height="560" filter="url(#fuzz)"/>
+          </svg>
+        </div>
+        <div class="plate"><span><b>Untitled</b> · 雪夜山村</span><span>Text-to-Image · Diffusion</span></div>
+      </div>
+    </div>
+    <div class="scroll-hint">SCROLL</div>
+  </section>
+
+  <!-- ================= PRECURSORS ================= -->
+  <section id="pre">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">01 · 画笔的前身</div>
+        <h2>在深度学习之前，机器就开始画画</h2>
+        <p>AI 绘画的历史比想象中长。最早的「AI 画家」不是软件，而是一台握着真画笔的机械臂。</p>
+      </div>
+      <div class="pre-grid">
+        <div class="pre-card" data-pre>
+          <div class="yr">1960s —</div>
+          <h3>AARON</h3>
+          <div class="who">Harold Cohen · 英国</div>
+          <p>艺术家哈罗德·科恩编写的规则系统，用机械臂蘸着真实颜料作画。几十年里它学会了画人物、静物，甚至用上多种颜色。科恩把毕生精力花在改进它上。</p>
+          <div class="vis"><svg viewBox="0 0 220 120" aria-hidden="true"><g fill="none" stroke="#2b4acb" stroke-width="2"><circle cx="70" cy="62" r="26"/><circle cx="70" cy="62" r="8" fill="#2b4acb"/><path d="M70 36 L104 88"/><path d="M70 88 L104 36"/></g><g stroke="#c05b2e" stroke-width="1.4" fill="none"><path d="M120 30 q20 -14 44 0 t44 0" /><path d="M120 60 q20 -14 44 0 t44 0"/><path d="M120 90 q20 -14 44 0 t44 0"/></g></svg></div>
+        </div>
+        <div class="pre-card" data-pre>
+          <div class="yr">2006 —</div>
+          <h3>The Painting Fool</h3>
+          <div class="who">Simon Colton · 英国</div>
+          <p>观察照片、提取色块，再用油画棒和铅笔等真实材料作画。2007 年它学会了根据人的情绪画肖像，并因此获得英国计算机学会的人工智能奖。</p>
+          <div class="vis"><svg viewBox="0 0 220 120" aria-hidden="true"><rect width="220" height="120" fill="#fffdf6"/><circle cx="86" cy="58" r="22" fill="#e8c9a8"/><circle cx="78" cy="52" r="3" fill="#201b13"/><circle cx="96" cy="52" r="3" fill="#201b13"/><path d="M78 68 q9 8 18 0" stroke="#201b13" stroke-width="2" fill="none"/><g stroke="#c05b2e" stroke-width="1.2"><path d="M40 30 q14 -10 30 0 t30 0 t30 0"/><path d="M40 52 q14 -10 30 0 t30 0 t30 0"/></g></svg></div>
+        </div>
+        <div class="pre-card" data-pre>
+          <div class="yr">2012 —</div>
+          <h3>谷歌猫脸实验</h3>
+          <div class="who">吴恩达 &amp; Jeff Dean · Google</div>
+          <p>1.6 万块 CPU 连续训练三天，让一个当时最大的深度网络从 1000 万张猫图中「学会」了猫——它画出的第一只猫模糊得几乎认不出。但这次实验奠定了后来生成模型的思路。</p>
+          <div class="vis"><svg viewBox="0 0 220 120" aria-hidden="true"><rect width="220" height="120" fill="#e9e4d6"/><g opacity=".5"><circle cx="70" cy="58" r="30" fill="#8a8270"/><circle cx="100" cy="78" r="34" fill="#8a8270"/><circle cx="140" cy="60" r="26" fill="#8a8270"/></g><g><circle cx="104" cy="64" r="16" fill="#b7ae97"/><path d="M92 52 L84 42 L96 46 Z" fill="#b7ae97"/><path d="M116 52 L124 42 L112 46 Z" fill="#b7ae97"/><circle cx="98" cy="60" r="2.4" fill="#4a4438"/><circle cx="110" cy="60" r="2.4" fill="#4a4438"/></g></svg></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= GALLERY ================= -->
+  <section class="gallery" id="gallery" style="padding:0">
+    <div class="wrap">
+      <div class="g-pin">
+        <div class="g-head">
+          <div>
+            <div class="no">02 · 画廊编年</div>
+            <h2>六个展厅，一条从噪声到画作的路</h2>
+          </div>
+          <span class="drag">Scroll to walk through →</span>
+        </div>
+        <div class="g-track" id="gTrack">
+          <div class="g-frame">
+            <div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="400" fill="#fffdf6"/><circle cx="150" cy="160" r="86" fill="#2b4acb"/><circle cx="210" cy="240" r="86" fill="#c05b2e"/><path d="M120 260 L220 140" stroke="#201b13" stroke-width="3"/></svg></div>
+            <div class="g-label"><span><b>2014</b> · GAN</span><span>Goodfellow</span></div>
+            <p class="g-note">生成器与判别器互相博弈：一个画画，一个挑刺。生成器为了骗过对方，越画越好。</p>
+          </div>
+          <div class="g-frame">
+            <div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="400" fill="#f3e6d8"/><g fill="none" stroke="#c05b2e"><circle cx="170" cy="130" r="58" stroke-width="2"/><circle cx="170" cy="130" r="44" stroke-width="3"/><circle cx="170" cy="130" r="28" stroke-width="4"/><circle cx="170" cy="130" r="12" stroke-width="5"/></g><g fill="#2b4acb" opacity=".55"><circle cx="86" cy="330" r="30"/><circle cx="252" cy="330" r="30"/><circle cx="170" cy="352" r="24"/></g><g stroke="#6f675c" stroke-width="1.4" fill="none"><path d="M60 240 q30 -24 60 0 t60 0 t60 0"/><path d="M100 300 q30 -24 60 0 t60 0"/></g></svg></div>
+            <div class="g-label"><span><b>2015</b> · Deep Dream</span><span>Google</span></div>
+            <p class="g-note">放大网络「看到」的特征，照片变成层层叠叠的漩涡与狗脸——一场迷幻的视觉实验。</p>
+          </div>
+          <div class="g-frame">
+            <div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="400" fill="#efece4"/><g fill="#201b13" opacity=".5"><circle cx="40" cy="52" r="3"/><circle cx="96" cy="30" r="2"/><circle cx="160" cy="60" r="3"/><circle cx="230" cy="24" r="2"/><circle cx="300" cy="56" r="3"/><circle cx="60" cy="120" r="2"/><circle cx="130" cy="100" r="3"/><circle cx="200" cy="130" r="2"/><circle cx="280" cy="110" r="3"/><circle cx="36" cy="200" r="3"/><circle cx="110" cy="180" r="2"/><circle cx="180" cy="210" r="3"/><circle cx="260" cy="190" r="2"/><circle cx="320" cy="220" r="3"/><circle cx="80" cy="280" r="2"/><circle cx="160" cy="300" r="3"/><circle cx="240" cy="290" r="2"/><circle cx="310" cy="310" r="3"/><circle cx="120" cy="360" r="2"/><circle cx="200" cy="370" r="3"/><circle cx="280" cy="350" r="2"/></g><circle cx="170" cy="200" r="58" fill="#c05b2e" opacity=".12"/></svg></div>
+            <div class="g-label"><span><b>2020</b> · DDPM</span><span>去噪扩散</span></div>
+            <p class="g-note">扩散模型走向成熟：先给图像加噪声，再学习一步步去掉它。今天的 AI 绘画几乎都建立在这条路上。</p>
+          </div>
+          <div class="g-frame">
+            <div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="260" fill="#8fb0d8"/><circle cx="252" cy="84" r="44" fill="#f4efdf"/><rect y="260" width="340" height="140" fill="#2c3e6b"/><g fill="#c05b2e"><rect x="52" y="330" width="52" height="40"/><rect x="180" y="344" width="42" height="34"/><rect x="262" y="336" width="46" height="38"/></g></svg></div>
+            <div class="g-label"><span><b>2021</b> · DALL·E</span><span>OpenAI</span></div>
+            <p class="g-note">第一次，输入一句话就能得到一幅图。文字与图像在模型里相遇，「文生图」时代开始。</p>
+          </div>
+          <div class="g-frame">
+            <div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><defs><linearGradient id="ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2b4acb"/><stop offset="100%" stop-color="#c05b2e"/></linearGradient></defs><rect width="340" height="400" fill="#16130e"/><circle cx="170" cy="150" r="92" fill="url(#ga)"/><circle cx="170" cy="150" r="58" fill="#16130e" opacity=".55"/><path d="M0 300 q85 -34 170 0 t170 0 l0 100 l-340 0 Z" fill="url(#ga)" opacity=".8"/><rect x="120" y="250" width="100" height="60" rx="4" fill="#fffdf6" opacity=".9"/></svg></div>
+            <div class="g-label"><span><b>2022</b> · 大爆发</span><span>MJ / SD / DALL·E 2</span></div>
+            <p class="g-note">一年之内，Midjourney、Stable Diffusion、DALL·E 2 接连发布。《太空歌剧院》获奖，AI 绘画走入公众视野。</p>
+          </div>
+          <div class="g-frame">
+            <div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="400" fill="#fffdf6"/><g stroke="#2b4acb" stroke-width="1.6" fill="none"><path d="M20 300 q40 -36 80 0 t80 0 t80 0 t60 0"/><path d="M20 340 q40 -36 80 0 t80 0 t80 0 t60 0"/></g><rect x="120" y="80" width="100" height="60" rx="4" fill="none" stroke="#201b13" stroke-width="2"/><circle cx="170" cy="110" r="10" fill="#c05b2e"/><g fill="#2b4acb"><rect x="40" y="60" width="14" height="14"/><rect x="70" y="60" width="14" height="14"/><rect x="40" y="90" width="14" height="14"/></g><text x="60" y="250" font-family="JetBrains Mono" font-size="11" fill="#6f675c">文心一格</text><text x="60" y="272" font-family="JetBrains Mono" font-size="11" fill="#6f675c">通义万相 · 即梦</text></svg></div>
+            <div class="g-label"><span><b>今天</b> · 百花齐放</span><span>2023 — 2026</span></div>
+            <p class="g-note">生成图像进入视频：单次生成时长从几秒到十几秒。本土平台文心一格、通义万相、即梦各展所长。</p>
+          </div>
+        </div>
+      </div>
+      <!-- mobile stacked -->
+      <div class="g-stack">
+        <div>
+          <div class="g-head" style="padding:0 0 2rem"><div><div class="no">02 · 画廊编年</div><h2>六个展厅，一条从噪声到画作的路</h2></div></div>
+        </div>
+        <div class="g-frame"><div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="400" fill="#fffdf6"/><circle cx="150" cy="160" r="86" fill="#2b4acb"/><circle cx="210" cy="240" r="86" fill="#c05b2e"/></svg></div>
+          <div class="g-label"><span><b>2014</b> · GAN</span><span>Goodfellow</span></div>
+          <p class="g-note">生成器与判别器互相博弈：一个画画，一个挑刺。生成器为了骗过对方，越画越好。</p></div>
+        <div class="g-frame"><div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="400" fill="#f3e6d8"/><g fill="none" stroke="#c05b2e"><circle cx="170" cy="130" r="58" stroke-width="2"/><circle cx="170" cy="130" r="44" stroke-width="3"/><circle cx="170" cy="130" r="28" stroke-width="4"/></g></svg></div>
+          <div class="g-label"><span><b>2015</b> · Deep Dream</span><span>Google</span></div>
+          <p class="g-note">放大网络「看到」的特征，照片变成层层叠叠的漩涡——一场迷幻的视觉实验。</p></div>
+        <div class="g-frame"><div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="400" fill="#efece4"/><g fill="#201b13" opacity=".5"><circle cx="40" cy="52" r="3"/><circle cx="160" cy="60" r="3"/><circle cx="300" cy="56" r="3"/><circle cx="110" cy="180" r="2"/><circle cx="260" cy="190" r="2"/><circle cx="160" cy="300" r="3"/><circle cx="200" cy="370" r="3"/></g><circle cx="170" cy="200" r="58" fill="#c05b2e" opacity=".12"/></svg></div>
+          <div class="g-label"><span><b>2020</b> · DDPM</span><span>去噪扩散</span></div>
+          <p class="g-note">扩散模型走向成熟：先给图像加噪声，再学习一步步去掉它。</p></div>
+        <div class="g-frame"><div class="g-art"><svg viewBox="0 0 340 400" aria-hidden="true"><rect width="340" height="260" fill="#8fb0d8"/><circle cx="252" cy="84" r="44" fill="#f4efdf"/><rect y="260" width="340" height="140" fill="#2c3e6b"/></svg></div>
+          <div class="g-label"><span><b>2021</b> · DALL·E</span><span>OpenAI</span></div>
+          <p class="g-note">第一次，输入一句话就能得到一幅图。「文生图」时代开始。</p></div>
+        <div class="g-frame"><div class="g-art"><svg viewBox="0 0 340 300" aria-hidden="true"><defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2b4acb"/><stop offset="100%" stop-color="#c05b2e"/></linearGradient></defs><rect width="340" height="300" fill="#16130e"/><circle cx="170" cy="120" r="80" fill="url(#gb)"/><circle cx="170" cy="120" r="50" fill="#16130e" opacity=".55"/></svg></div>
+          <div class="g-label"><span><b>2022</b> · 大爆发</span><span>MJ / SD / DALL·E 2</span></div>
+          <p class="g-note">一年之内三大系统接连发布。《太空歌剧院》获奖，AI 绘画走入公众视野。</p></div>
+        <div class="g-frame"><div class="g-art"><svg viewBox="0 0 340 300" aria-hidden="true"><rect width="340" height="300" fill="#fffdf6"/><rect x="120" y="60" width="100" height="60" rx="4" fill="none" stroke="#201b13" stroke-width="2"/><circle cx="170" cy="90" r="10" fill="#c05b2e"/><text x="120" y="200" font-family="JetBrains Mono" font-size="11" fill="#6f675c">文心一格 · 通义万相 · 即梦</text></svg></div>
+          <div class="g-label"><span><b>今天</b> · 百花齐放</span><span>2023 — 2026</span></div>
+          <p class="g-note">生成图像进入视频。本土平台文心一格、通义万相、即梦各展所长。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= STEPS ================= -->
+  <section id="steps">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">03 · 它如何作画</div>
+        <h2>从一团噪声开始</h2>
+        <p>扩散模型的作画过程听起来像个悖论：它不会「画」，它只会「擦」。给它一团纯噪声，它一步步擦掉噪声，画就露出来了。</p>
+      </div>
+      <div class="steps" data-steps>
+        <div class="step">
+          <div class="sn">STEP 01</div>
+          <div class="svis"><svg viewBox="0 0 200 150" aria-hidden="true"><rect width="200" height="150" fill="#efece4"/><g fill="#8a8270"><circle cx="30" cy="30" r="3"/><circle cx="70" cy="60" r="4"/><circle cx="120" cy="24" r="3"/><circle cx="170" cy="52" r="4"/><circle cx="46" cy="100" r="3"/><circle cx="100" cy="90" r="4"/><circle cx="150" cy="120" r="3"/><circle cx="24" cy="132" r="4"/><circle cx="180" cy="100" r="3"/><circle cx="130" cy="60" r="3"/></g></svg></div>
+          <p>纯噪声。此时什么都不是，只是一串随机的像素。</p>
+        </div>
+        <div class="step">
+          <div class="sn">STEP 02</div>
+          <div class="svis"><svg viewBox="0 0 200 150" aria-hidden="true"><rect width="200" height="150" fill="#e3e6ec"/><circle cx="120" cy="60" r="46" fill="#c9d2e2"/><rect y="110" width="200" height="40" fill="#b9c4d8"/></svg></div>
+          <p>擦掉第一层噪声，模糊的色块浮现。</p>
+        </div>
+        <div class="step">
+          <div class="sn">STEP 03</div>
+          <div class="svis"><svg viewBox="0 0 200 150" aria-hidden="true"><rect width="200" height="150" fill="#8fb0d8"/><circle cx="140" cy="48" r="26" fill="#f4efdf"/><path d="M0 120 L60 78 L120 120 Z" fill="#41548a"/><rect y="120" width="200" height="30" fill="#dbe7f5"/></svg></div>
+          <p>天空、月亮与山的轮廓开始成形。</p>
+        </div>
+        <div class="step">
+          <div class="sn">STEP 04</div>
+          <div class="svis"><svg viewBox="0 0 200 150" aria-hidden="true"><defs><linearGradient id="sk2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1b2a5e"/><stop offset="100%" stop-color="#8fb0d8"/></linearGradient></defs><rect width="200" height="150" fill="url(#sk2)"/><circle cx="140" cy="48" r="26" fill="#f4efdf"/><path d="M0 120 L60 78 L120 120 Z" fill="#2c3e6b"/><rect y="120" width="200" height="30" fill="#dbe7f5"/><g fill="#26304d"><rect x="44" y="102" width="22" height="18"/><path d="M38 102 L55 86 L72 102 Z"/><rect x="140" y="108" width="18" height="12"/></g></svg></div>
+          <p>细节出现：小屋、窗户与雪原的边界。</p>
+        </div>
+        <div class="step">
+          <div class="sn">STEP 05</div>
+          <div class="svis"><svg viewBox="0 0 200 150" aria-hidden="true"><defs><linearGradient id="sk3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1b2a5e"/><stop offset="55%" stop-color="#3c5a9c"/><stop offset="100%" stop-color="#8fb0d8"/></linearGradient></defs><rect width="200" height="150" fill="url(#sk3)"/><circle cx="140" cy="48" r="26" fill="#f4efdf"/><path d="M0 120 L60 78 L120 120 Z" fill="#2c3e6b"/><path d="M100 122 L140 92 L200 120 Z" fill="#41548a"/><rect y="120" width="200" height="30" fill="#f2f6fb"/><g fill="#26304d"><rect x="44" y="102" width="22" height="18"/><path d="M38 102 L55 86 L72 102 Z"/><rect x="48" y="110" width="5" height="6" fill="#f2c56b"/></g><g fill="#f2f6fb" opacity=".9"><circle cx="36" cy="40" r="2"/><circle cx="80" cy="30" r="1.6"/><circle cx="170" cy="26" r="2"/></g></svg></div>
+          <p>成画。与开头那个噪声相比，它被「擦」了出来。</p>
+        </div>
+      </div>
+      <div class="prompt-line" data-steps>
+        <span class="pl-tag">Prompt · 提示词</span>
+        <span class="pl-txt">「一幅静谧的雪夜山村，圆月，远山，温暖的小屋」</span>
+        <span class="pl-note">文本编码器把这句话变成引导信号，指挥每一步「擦除」的方向</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= STUDIOS ================= -->
+  <section id="studios">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">04 · 三大画室</div>
+        <h2>风格不同的三间画室</h2>
+        <p>2022 年问世的三个系统，走向了三条不同的路。</p>
+      </div>
+      <div class="st-grid" data-st>
+        <div class="st">
+          <div class="tag">Studio A</div>
+          <h3>Midjourney</h3>
+          <div class="meta">2022.03 · Discord 对话式</div>
+          <p>不提供界面，只提供一段对话。在聊天框里输入文字，几分钟后画作出现在对话流里。它的画面质感最为惊艳，《太空歌剧院》正出自它手。</p>
+          <div class="line"></div>
+        </div>
+        <div class="st">
+          <div class="tag">Studio B</div>
+          <h3>Stable Diffusion</h3>
+          <div class="meta">2022.07 内测 · 开源</div>
+          <p>把扩散过程搬进压缩后的「潜空间」，让普通家用显卡也能跑。开源让它在全球迅速扩散，被做成插件、装进本地电脑，甚至走进法庭作演示。</p>
+          <div class="line"></div>
+        </div>
+        <div class="st">
+          <div class="tag">Studio C</div>
+          <h3>DALL·E 2</h3>
+          <div class="meta">2022.04 · OpenAI</div>
+          <p>以惊人的逼真度著称，生成的作品几乎无法与人类作品区分。它的前身 DALL·E 在 2021 年首次把「文字生成图像」做成了产品。</p>
+          <div class="line"></div>
+        </div>
+        <div class="st">
+          <div class="tag">Studio D · 本土</div>
+          <h3>文心一格</h3>
+          <div class="meta">百度</div>
+          <p>面向中文用户的文生图平台，提供涂抹编辑与风格叠加等玩法，把「改图」也变成一句话的事。</p>
+          <div class="line"></div>
+        </div>
+        <div class="st">
+          <div class="tag">Studio E · 本土</div>
+          <h3>通义万相</h3>
+          <div class="meta">阿里巴巴</div>
+          <p>从图像生成延伸到视频生成，支持分镜控制与多镜头叙事，面向专业影视与广告创作。</p>
+          <div class="line"></div>
+        </div>
+        <div class="st">
+          <div class="tag">Studio F · 本土</div>
+          <h3>即梦</h3>
+          <div class="meta">字节跳动</div>
+          <p>一站式创意平台：图片、视频、音乐生成一体，覆盖从灵感到成片的完整流程。</p>
+          <div class="line"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RIGHTS ================= -->
+  <section class="rights" id="rights">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">05 · 画作属于谁</div>
+        <h2>画得出来，说不清楚</h2>
+        <p>AI 绘画把版权这个古老问题推到了台前：没有「作者」的画，算谁的作品？</p>
+      </div>
+      <div class="r-grid">
+        <div data-r>
+          <div class="r-item">
+            <div class="yr">2022.08</div>
+            <div><h3>《太空歌剧院》风波</h3><p>游戏设计师杰森·艾伦用 Midjourney 生成《太空歌剧院》，在美国科罗拉多州博览会艺术比赛中获得数字艺术组一等奖。评委表示不知情，全球艺术家哗然。</p></div>
+          </div>
+          <div class="r-item">
+            <div class="yr">2023.11</div>
+            <div><h3>中国首例 AI 图片著作权案</h3><p>李昀锴用 Stable Diffusion 生成《春风送来了温柔》并在庭审现场演示生成过程。北京互联网法院认定：投入了提示词设计、参数调整与筛选等智力投入的作品，可以受著作权保护。</p></div>
+          </div>
+          <div class="r-item">
+            <div class="yr">2023 —</div>
+            <div><h3>Glaze：给画作穿上「保护色」</h3><p>芝加哥大学团队开发工具 Glaze，给艺术家作品加上肉眼几乎不可见的扰动，让扩散模型学不到原作的风格——用技术对抗技术的模仿。</p></div>
+          </div>
+          <div class="r-item">
+            <div class="yr">2026.04</div>
+            <div><h3>规则仍在成形</h3><p>最高人民法院发布的知识产权司法保护实施方案明确：要综合考量输入指令的具体内容、选定和修改的过程，判断生成内容是否体现人的独创性选择。</p></div>
+          </div>
+        </div>
+        <div class="think-q" data-r>
+          <div class="tag">思考 · 讨论</div>
+          <h3>AI 绘画是艺术吗？机器会取代画家吗？</h3>
+          <p>「艺术」的定义里有人的意图、情感与选择。如果一个人反复调整提示词、筛选数百张结果才得到一幅画，这算不算他的创作？如果算，那创作从什么时候开始、在哪个环节发生？参考《人工智能通识》对人工智能风险的讨论：新技术的价值判断，往往取决于人如何使用它。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="f-grid">
+      <div>
+        <h3>关于本项目</h3>
+        <p>人工智能概论课程 · 项目研究报告（一）<br>项目：AI绘画大师（图像生成）<br>参考教材：《人工智能通识》王东、马少平 著，清华大学出版社，2025 年 1 月。本页按「历史—原理—代表系统—版权与思考」的结构展开。</p>
+      </div>
+      <div>
+        <h3>关键时间</h3>
+        <p>1960s · AARON 开始作画<br>2014 · GAN 提出<br>2021 · DALL·E 发布<br>2022 · 三大系统爆发<br>2023 · 中国首例著作权案</p>
+      </div>
+      <div>
+        <h3>参考资料</h3>
+        <ol class="refs">
+          <li><a href="http://www.tup.tsinghua.edu.cn/upload/books/yz/106721-01.pdf" target="_blank" rel="noopener">清华大学出版社 · AI绘画教材样章</a></li>
+          <li><a href="https://primo.ai/wiki/Art" target="_blank" rel="noopener">Primo AI · AI Art 技术综述</a></li>
+          <li><a href="https://aiwiki.ai/wiki/text-to-image_models" target="_blank" rel="noopener">AI Wiki · 文生图模型综述</a></li>
+          <li><a href="https://bjzcfy.bjcourt.gov.cn/article/detail/2025/07/id/8908765.shtml" target="_blank" rel="noopener">北京知识产权法院 · AI 时代知识产权司法新挑战</a></li>
+          <li><a href="https://www.news.cn/ent/20260616/dd93e5f517054860a300325bf636841d/c.html" target="_blank" rel="noopener">新华网 · AI 艺术创作了吗（2026）</a></li>
+          <li><a href="https://arxiv.org/pdf/2302.04222v6.pdf" target="_blank" rel="noopener">Glaze · 保护艺术家免受风格模仿（论文）</a></li>
+        </ol>
+      </div>
+    </div>
+    <div class="credit">
+      <span>AI绘画大师 · Text-to-Image — 项目研究报告</span>
+      <span>HTML / CSS / GSAP · GitHub Pages</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/ScrollTrigger.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/SplitText.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  if (!window.gsap) return;
+  gsap.registerPlugin(ScrollTrigger, SplitText);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isDesktop = () => window.matchMedia("(min-width: 901px)").matches;
+
+  /* ---------- hero: diffusion denoise scrub ---------- */
+  const heroArt = document.getElementById("heroArt");
+  const heroNoise = document.getElementById("heroNoise");
+  if (heroArt && !reduced) {
+    gsap.fromTo(heroArt, { filter:"blur(26px) saturate(1.3)" }, {
+      filter:"blur(0px) saturate(1)",
+      ease:"none",
+      scrollTrigger:{ trigger:".hero", start:"top top", end:"bottom 40%", scrub:.8 }
+    });
+    if (heroNoise) {
+      gsap.to(heroNoise, {
+        autoAlpha:0, ease:"none",
+        scrollTrigger:{ trigger:".hero", start:"top top", end:"bottom 40%", scrub:.8 }
+      });
+    }
+  }
+
+  /* ---------- hero entrance ---------- */
+  if (!reduced) {
+    const tl = gsap.timeline({ defaults:{ ease:"power3.out" } });
+    tl.from(".kicker", { y:24, autoAlpha:0, duration:.8 }, .05)
+      .from(".hero .sub", { y:28, autoAlpha:0, duration:.8 }, .2)
+      .from(".fact", { y:24, autoAlpha:0, duration:.8 }, .34)
+      .from(".hint-note", { autoAlpha:0, duration:.8 }, .5);
+    const title = document.getElementById("heroTitle");
+    if (title) {
+      const split = SplitText.create(title, { type:"chars" });
+      tl.from(split.chars, { yPercent:110, autoAlpha:0, stagger:.04, duration:.9, ease:"power4.out" }, .02);
+    }
+    tl.from(".art-frame", { autoAlpha:0, y:46, duration:1.1 }, .25);
+  }
+
+  /* ---------- precursors ---------- */
+  if (!reduced) {
+    gsap.utils.toArray("[data-pre]").forEach((el,i)=>{
+      gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 85%" }, y:44, autoAlpha:0, duration:.9, delay:i*.12, ease:"power2.out" });
+    });
+  }
+
+  /* ---------- gallery horizontal (desktop) ---------- */
+  if (isDesktop() && !reduced) {
+    const track = document.getElementById("gTrack");
+    const move = () => {
+      const total = track.scrollWidth - window.innerWidth;
+      return Math.max(0, total);
+    };
+    const tween = gsap.to(track, {
+      x: () => -move(),
+      ease:"none",
+      scrollTrigger: {
+        trigger:".gallery",
+        start:"top top",
+        end:"+=1600",
+        scrub:1,
+        pin:true,
+        invalidateOnRefresh:true
+      }
+    });
+    /* reveal frames as they enter */
+    const frames = gsap.utils.toArray(".g-track .g-frame");
+    frames.forEach((f,i)=>{
+      gsap.from(f, {
+        y:60, autoAlpha:0, duration:.9, ease:"power2.out",
+        scrollTrigger:{ containerAnimation:tween, trigger:f, start:"left 95%", toggleActions:"play none none reverse" }
+      });
+    });
+  }
+
+  /* ---------- diffusion steps ---------- */
+  if (!reduced) {
+    gsap.utils.toArray("[data-steps] .step").forEach((el,i)=>{
+      gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 85%" }, y:36, autoAlpha:0, duration:.8, delay:(i%5)*.09, ease:"power2.out" });
+      ScrollTrigger.create({
+        trigger:el, start:"top 60%", end:"bottom 40%",
+        onToggle(self){ el.classList.toggle("on", self.isActive); }
+      });
+    });
+    gsap.from(".prompt-line", { scrollTrigger:{ trigger:".prompt-line", start:"top 90%" }, y:30, autoAlpha:0, duration:.9, ease:"power2.out" });
+  }
+
+  /* ---------- studios ---------- */
+  if (!reduced) {
+    gsap.utils.toArray("[data-st] .st").forEach((el,i)=>{
+      gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 88%" }, y:40, autoAlpha:0, duration:.8, delay:(i%3)*.1, ease:"power2.out" });
+    });
+  }
+
+  /* ---------- rights ---------- */
+  if (!reduced) {
+    gsap.utils.toArray("[data-r]").forEach((el,i)=>{
+      gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 85%" }, y:44, autoAlpha:0, duration:1, delay:i*.12, ease:"power2.out" });
+    });
+  }
+
+  window.addEventListener("load", ()=>ScrollTrigger.refresh());
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>ScrollTrigger.refresh());
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>语音识别 · 让机器听懂世界</title>
+<meta name="description" content="人工智能概论项目研究：语音识别。从1952年贝尔实验室的Audrey到OpenAI Whisper——声学模型、语言模型与端到端架构，机器如何学会听。">
+<meta name="theme-color" content="#0a0e13">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0e13; --surface:#111822; --surface2:#0f151d;
+    --ink:#e9eef3; --muted:#8b97a5; --line:rgba(233,238,243,.14);
+    --teal:#34d8b0; --blue:#5aa9ff;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden; line-height:1.8;
+  }
+  .wrap{max-width:1200px;margin:0 auto;padding:0 40px}
+  @media(max-width:700px){.wrap{padding:0 20px}}
+  .mono{font-family:"Space Grotesk",monospace}
+  .data{font-family:"JetBrains Mono",monospace}
+
+  /* ---------- nav ---------- */
+  nav{
+    position:fixed;top:0;left:0;right:0;z-index:100;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 40px;background:rgba(10,14,19,.82);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  @media(max-width:700px){nav{padding:12px 20px}}
+  .nav-brand{font-weight:900;font-size:1rem;letter-spacing:.08em;text-decoration:none}
+  .nav-brand b{color:var(--teal)}
+  .nav-links{display:flex;gap:28px}
+  .nav-links a{text-decoration:none;font-size:.8rem;letter-spacing:.1em;color:var(--muted);position:relative;padding:6px 0;transition:color .25s}
+  .nav-links a::after{content:"";position:absolute;left:0;bottom:0;height:1px;width:0;background:var(--teal);transition:width .3s ease}
+  .nav-links a:hover{color:var(--ink)}
+  .nav-links a:hover::after{width:100%}
+  @media(max-width:900px){.nav-links{display:none}}
+  .nav-back{font-family:"Space Grotesk",monospace;font-size:.75rem;letter-spacing:.16em;color:var(--muted);text-decoration:none;transition:color .25s}
+  .nav-back:hover{color:var(--ink)}
+
+  /* ---------- hero ---------- */
+  .hero{
+    position:relative;min-height:100svh;display:flex;align-items:center;
+    padding:110px max(40px,calc((100vw - 1200px)/2)) 60px;
+    background:
+      radial-gradient(ellipse 70% 55% at 78% 40%, rgba(52,216,176,.09), transparent 60%),
+      radial-gradient(ellipse 55% 45% at 15% 85%, rgba(90,169,255,.07), transparent 60%),
+      var(--bg);
+  }
+  .hero .wrap{max-width:none;padding:0;display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(2rem,5vw,4rem);align-items:center}
+  @media(max-width:900px){.hero .wrap{grid-template-columns:1fr;gap:48px}}
+  .kicker{font-family:"JetBrains Mono",monospace;font-size:.78rem;letter-spacing:.3em;color:var(--teal);text-transform:uppercase;margin-bottom:1.6rem}
+  .hero h1{font-weight:900;font-size:clamp(2.7rem,7vw,5.4rem);line-height:1.12;letter-spacing:.02em}
+  .hero h1 .char{display:inline-block}
+  .hero .sub{margin-top:1.8rem;font-size:clamp(1rem,1.6vw,1.15rem);color:var(--muted);max-width:30em}
+  .hero .fact{margin-top:2.6rem;padding-top:1.2rem;border-top:1px solid var(--line);display:flex;gap:36px;flex-wrap:wrap}
+  .fact .num{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:1.6rem}
+  .fact .num em{font-style:normal;color:var(--teal)}
+  .fact .lab{font-size:.72rem;color:var(--muted);letter-spacing:.14em;margin-top:2px}
+  .wave-stage{position:relative;display:flex;flex-direction:column;gap:34px;align-items:center}
+  .wave-svg{width:100%;max-width:520px}
+  .eq{display:flex;gap:6px;align-items:flex-end;height:72px}
+  .eq i{width:5px;background:linear-gradient(to top,var(--teal),rgba(52,216,176,.15));border-radius:2px;transform-origin:bottom}
+  .wave-cap{font-family:"JetBrains Mono",monospace;font-size:.68rem;letter-spacing:.26em;color:var(--muted)}
+  .scroll-hint{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);font-family:"Space Grotesk",monospace;font-size:.68rem;letter-spacing:.3em;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px}
+  .scroll-hint::after{content:"";width:1px;height:44px;background:var(--line);animation:hint 2.2s ease-in-out infinite}
+  @keyframes hint{0%,100%{transform:scaleY(.4);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}}
+  @media(max-width:900px){.scroll-hint{display:none}}
+
+  /* ---------- section base ---------- */
+  section{padding:13vh 0}
+  .sec-head{margin-bottom:clamp(2.4rem,5vh,4rem)}
+  .sec-no{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.3em;color:var(--teal);text-transform:uppercase}
+  .sec-head h2{font-weight:900;margin-top:.8rem;font-size:clamp(1.9rem,4.4vw,3.2rem);line-height:1.22;letter-spacing:.02em}
+  .sec-head p{color:var(--muted);max-width:42em;margin-top:1rem;font-size:.98rem}
+
+  /* ---------- pipeline ---------- */
+  .pipe{background:var(--surface2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .pipe-flow{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  @media(max-width:900px){.pipe-flow{grid-template-columns:1fr}}
+  .pstep{background:var(--surface);padding:clamp(1.4rem,2.6vw,2rem);position:relative;transition:background .35s ease}
+  .pstep:hover{background:#16202c}
+  .pstep .idx{font-family:"JetBrains Mono",monospace;font-size:.72rem;color:var(--teal);letter-spacing:.2em}
+  .pstep h3{font-weight:700;font-size:1.06rem;margin:.8rem 0 .5rem}
+  .pstep p{color:var(--muted);font-size:.85rem}
+  .pstep .glyph{height:44px;margin-bottom:.8rem;display:flex;align-items:center}
+  .pstep svg{width:100%;height:36px}
+  .flow-arrow{display:none}
+  .pipe-note{margin-top:1.8rem;color:var(--muted);font-size:.85rem;letter-spacing:.04em}
+
+  /* ---------- timeline ---------- */
+  .tl{position:relative}
+  .tl-line{position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--line)}
+  .tl-prog{position:absolute;left:0;top:0;width:2px;background:var(--teal);transform-origin:top}
+  .tl-item{position:relative;padding:0 0 clamp(2rem,5vh,3.4rem) 44px}
+  .tl-item::before{
+    content:"";position:absolute;left:-4px;top:8px;width:10px;height:10px;border-radius:50%;
+    background:var(--bg);border:2px solid var(--muted);transition:border-color .3s,background .3s;
+  }
+  .tl-item.act::before{border-color:var(--teal);background:var(--teal)}
+  .tl-item .yr{font-family:"JetBrains Mono",monospace;font-size:1.15rem;font-weight:700;color:var(--teal);letter-spacing:.04em}
+  .tl-item h3{font-weight:700;font-size:clamp(1.1rem,2vw,1.3rem);margin:.4rem 0 .35rem}
+  .tl-item .who{font-family:"JetBrains Mono",monospace;font-size:.72rem;color:var(--muted);letter-spacing:.16em;text-transform:uppercase}
+  .tl-item p{color:var(--muted);font-size:.9rem;max-width:44em;margin-top:.5rem}
+
+  /* ---------- iflytek ---------- */
+  .cn{background:var(--surface2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .cn-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(2rem,5vw,5rem);align-items:center}
+  @media(max-width:900px){.cn-grid{grid-template-columns:1fr}}
+  .cn-stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .cstat{background:var(--surface);padding:clamp(1.2rem,2.6vw,1.9rem)}
+  .cstat .num{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:clamp(1.8rem,4vw,3rem);color:var(--teal)}
+  .cstat .lab{font-size:.78rem;color:var(--muted);letter-spacing:.1em;margin-top:.3rem}
+  .cn p{color:var(--muted);font-size:.95rem;margin-top:1.5rem;max-width:36em}
+
+  /* ---------- demo ---------- */
+  .demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,5rem);align-items:stretch}
+  @media(max-width:900px){.demo-grid{grid-template-columns:1fr}}
+  .demo-box{
+    background:var(--surface);border:1px solid var(--line);border-radius:6px;
+    padding:clamp(1.6rem,3vw,2.4rem);display:flex;flex-direction:column;
+  }
+  .demo-box .d-title{font-family:"JetBrains Mono",monospace;font-size:.7rem;letter-spacing:.24em;color:var(--muted);text-transform:uppercase;margin-bottom:1.4rem}
+  .demo-cands{display:flex;flex-direction:column;gap:10px;flex:1}
+  .cand{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border:1px solid var(--line);border-radius:4px;font-size:1.02rem;transition:border-color .3s}
+  .cand .score{font-family:"JetBrains Mono",monospace;font-size:.8rem;color:var(--muted)}
+  .cand.win{border-color:var(--teal);background:rgba(52,216,176,.07)}
+  .cand.win .score{color:var(--teal)}
+  .demo-out{
+    background:var(--surface);border:1px solid var(--line);border-radius:6px;
+    padding:clamp(1.6rem,3vw,2.4rem);display:flex;flex-direction:column;justify-content:center;gap:1.4rem;
+  }
+  .demo-out .pinyin{font-family:"JetBrains Mono",monospace;font-size:clamp(1rem,1.8vw,1.25rem);color:var(--muted);letter-spacing:.06em;word-break:break-all}
+  .demo-out .result{font-weight:900;font-size:clamp(2rem,4.6vw,3.4rem);letter-spacing:.06em}
+  .demo-out .result .char{display:inline-block}
+  .demo-out .note{font-size:.85rem;color:var(--muted)}
+  .demo-btn{
+    appearance:none;background:transparent;color:var(--teal);border:1px solid var(--teal);
+    font-family:"Noto Sans SC",sans-serif;font-size:.9rem;letter-spacing:.12em;
+    padding:13px 26px;border-radius:4px;cursor:pointer;align-self:flex-start;
+    transition:background .25s,color .25s,transform .12s;
+  }
+  .demo-btn:hover{background:var(--teal);color:var(--bg)}
+  .demo-btn:active{transform:translateY(1px)}
+
+  /* ---------- apps ---------- */
+  .apps-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  @media(max-width:900px){.apps-grid{grid-template-columns:1fr}}
+  .app{background:var(--surface);padding:clamp(1.4rem,2.6vw,2rem);transition:background .35s ease}
+  .app:hover{background:#16202c}
+  .app .idx{font-family:"JetBrains Mono",monospace;font-size:.72rem;color:var(--teal);letter-spacing:.2em}
+  .app h3{font-weight:700;font-size:1.1rem;margin:.8rem 0 .5rem}
+  .app p{color:var(--muted);font-size:.86rem}
+  .app .bar{width:28px;height:2px;background:var(--teal);margin-top:1.2rem;transition:width .4s ease}
+  .app:hover .bar{width:56px}
+
+  /* ---------- challenges ---------- */
+  .chal{background:var(--surface2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .chal-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,5rem)}
+  @media(max-width:900px){.chal-grid{grid-template-columns:1fr}}
+  .chal-col h3{font-weight:700;font-size:1.05rem;margin-bottom:1.2rem;letter-spacing:.04em}
+  .chal-col h3::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--teal);margin-right:10px}
+  .chal-col.right h3::before{background:var(--blue)}
+  .chal-item{padding:1.1rem 0;border-bottom:1px solid var(--line)}
+  .chal-item b{font-weight:700}
+  .chal-item p{color:var(--muted);font-size:.88rem;margin-top:.2rem}
+
+  /* ---------- footer ---------- */
+  footer{border-top:1px solid var(--line);padding:5vh 0 6vh}
+  .f-grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:clamp(2rem,4vw,4rem)}
+  @media(max-width:900px){.f-grid{grid-template-columns:1fr}}
+  footer h3{font-family:"Space Grotesk",monospace;font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;margin-bottom:1.2rem}
+  footer p,footer li{font-size:.82rem;color:var(--muted);line-height:2}
+  .refs{list-style:none;counter-reset:ref}
+  .refs li{counter-increment:ref;position:relative;padding-left:2.2em}
+  .refs li::before{content:counter(ref,decimal-leading-zero);position:absolute;left:0;font-family:"JetBrains Mono",monospace;font-size:.7rem;color:var(--teal)}
+  .refs a{color:var(--muted);text-decoration:none;border-bottom:1px solid var(--line);transition:color .25s,border-color .25s}
+  .refs a:hover{color:var(--ink);border-color:var(--teal)}
+  .credit{margin-top:3.5rem;padding-top:1.6rem;border-top:1px solid var(--line);font-size:.75rem;color:var(--muted);letter-spacing:.06em;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-brand" href="index.html">语音识别<b>·</b>ASR</a>
+  <div class="nav-links">
+    <a href="#pipe">听，然后懂</a>
+    <a href="#tl">七十年</a>
+    <a href="#cn">中国语音</a>
+    <a href="#demo">两层模型</a>
+    <a href="#apps">身边的应用</a>
+    <a href="#chal">还没听懂的</a>
+  </div>
+  <a class="nav-back" href="index.html">三项目 →</a>
+</nav>
+
+<main>
+  <!-- ================= HERO ================= -->
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <div class="kicker" data-hero>项目 26 · 语音理解</div>
+        <h1 id="heroTitle" data-hero>让机器<br>听懂世界</h1>
+        <p class="sub" data-hero>声音是最古老的交流方式。让机器理解声音，意味着让它进入人类最自然的生活场景：说一句话，机器把它变成文字。</p>
+        <div class="fact" data-hero>
+          <div><div class="num"><em>1952</em></div><div class="lab">贝尔实验室 · 只认识 10 个数字</div></div>
+          <div><div class="num"><em>202</em> 种</div><div class="lab">今天可识别的方言数量</div></div>
+          <div><div class="num">68<em>万</em>小时</div><div class="lab">Whisper 的训练音频规模</div></div>
+        </div>
+      </div>
+      <div class="wave-stage" data-hero>
+        <svg class="wave-svg" id="heroWave" viewBox="0 0 520 180" fill="none" aria-hidden="true"></svg>
+        <div class="eq" id="eqBars"></div>
+        <div class="wave-cap">WAVEFORM · 一句话的声波</div>
+      </div>
+    </div>
+    <div class="scroll-hint">SCROLL</div>
+  </section>
+
+  <!-- ================= PIPELINE ================= -->
+  <section class="pipe" id="pipe">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">01 · 听，然后懂</div>
+        <h2>一句话，要走五步</h2>
+        <p>语音识别做的事情，是把连续的声波变成离散的文字。拆开看，它是五步流水线。</p>
+      </div>
+      <div class="pipe-flow" data-pipe>
+        <div class="pstep">
+          <div class="glyph"><svg viewBox="0 0 200 36" fill="none"><path d="M0 18 Q 12 18 20 10 T 44 18 T 68 26 T 92 18 T 116 10 T 140 18 T 164 26 T 188 18" stroke="#8b97a5" stroke-width="1.4"/><circle cx="200" cy="18" r="3" fill="#34d8b0"/></svg></div>
+          <div class="idx">STEP 01</div>
+          <h3>声波</h3>
+          <p>空气的振动被麦克风采集，变成随时间变化的电信号。</p>
+        </div>
+        <div class="pstep">
+          <div class="glyph"><svg viewBox="0 0 200 36" fill="none"><rect x="6" y="8" width="10" height="20" fill="#2c3947"/><rect x="22" y="4" width="10" height="28" fill="#2c3947"/><rect x="38" y="10" width="10" height="16" fill="#2c3947"/><rect x="54" y="2" width="10" height="32" fill="#34d8b0"/><rect x="70" y="8" width="10" height="20" fill="#2c3947"/><rect x="86" y="12" width="10" height="12" fill="#2c3947"/><rect x="102" y="6" width="10" height="24" fill="#2c3947"/><rect x="118" y="10" width="10" height="16" fill="#2c3947"/><rect x="134" y="4" width="10" height="28" fill="#2c3947"/></svg></div>
+          <div class="idx">STEP 02</div>
+          <h3>特征</h3>
+          <p>把声音切成小段，提取频谱等特征——常见的做法是把它画成一张「语谱图」。</p>
+        </div>
+        <div class="pstep">
+          <div class="glyph"><svg viewBox="0 0 200 36" fill="none"><circle cx="30" cy="18" r="5" fill="#2c3947"/><circle cx="52" cy="18" r="5" fill="#2c3947"/><circle cx="74" cy="18" r="5" fill="#34d8b0"/><line x1="82" y1="18" x2="98" y2="18" stroke="#8b97a5" stroke-width="1.4"/><circle cx="116" cy="18" r="5" fill="#2c3947"/><circle cx="138" cy="18" r="5" fill="#2c3947"/><circle cx="160" cy="6" r="5" fill="#2c3947"/><circle cx="160" cy="18" r="5" fill="#2c3947"/><circle cx="160" cy="30" r="5" fill="#2c3947"/></svg></div>
+          <div class="idx">STEP 03</div>
+          <h3>声学模型</h3>
+          <p>神经网络把声音片段映射成音节或字的概率——这段声音听起来像什么。</p>
+        </div>
+        <div class="pstep">
+          <div class="glyph"><svg viewBox="0 0 200 36" fill="none"><rect x="14" y="12" width="12" height="12" rx="2" fill="#2c3947"/><rect x="34" y="12" width="12" height="12" rx="2" fill="#2c3947"/><rect x="54" y="12" width="12" height="12" rx="2" fill="#34d8b0"/><path d="M74 18 h14 m0 0 l-6 -6 m6 6 l-6 6" stroke="#8b97a5" stroke-width="1.4" fill="none"/><rect x="100" y="12" width="12" height="12" rx="2" fill="#2c3947"/><rect x="120" y="12" width="12" height="12" rx="2" fill="#2c3947"/><rect x="140" y="12" width="12" height="12" rx="2" fill="#2c3947"/></svg></div>
+          <div class="idx">STEP 04</div>
+          <h3>语言模型</h3>
+          <p>根据上下文挑出最合理的词——「机气学习」被修正为「机器学习」。</p>
+        </div>
+        <div class="pstep">
+          <div class="glyph"><svg viewBox="0 0 200 36" fill="none"><rect x="8" y="4" width="16" height="28" rx="3" fill="#2c3947"/><rect x="32" y="4" width="16" height="28" rx="3" fill="#2c3947"/><rect x="56" y="4" width="16" height="28" rx="3" fill="#34d8b0"/><rect x="80" y="4" width="16" height="28" rx="3" fill="#2c3947"/><line x1="104" y1="18" x2="140" y2="18" stroke="#8b97a5" stroke-width="1.4"/><rect x="148" y="10" width="44" height="16" rx="2" fill="none" stroke="#8b97a5" stroke-width="1.2"/></svg></div>
+          <div class="idx">STEP 05</div>
+          <h3>文字</h3>
+          <p>输出一串可读的文本，交给字幕、搜索、输入法或下一个系统。</p>
+        </div>
+      </div>
+      <p class="pipe-note">现代端到端系统把这五步合并进一个神经网络——输入声波，直接输出文字。但拆开看，这五步依然成立。</p>
+    </div>
+  </section>
+
+  <!-- ================= TIMELINE ================= -->
+  <section id="tl">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">02 · 七十年</div>
+        <h2>从 10 个数字，到任何一句话</h2>
+        <p>语音识别的研究比大多数人想象得更早。七十多年里，它经历了两次范式的更换。</p>
+      </div>
+      <div class="tl" data-tl>
+        <div class="tl-line"></div>
+        <div class="tl-prog" id="tlProg"></div>
+        <div class="tl-item">
+          <div class="yr">1952</div>
+          <h3>Audrey</h3>
+          <div class="who">Bell Laboratories</div>
+          <p>世界上第一个语音识别系统，只能听出单个说话人的 10 个数字。它验证了一件事：让机器识别声音，在原理上可行。</p>
+        </div>
+        <div class="tl-item">
+          <div class="yr">1962</div>
+          <h3>IBM Shoebox</h3>
+          <div class="who">IBM</div>
+          <p>能听懂 16 个英文单词和数字。演示者说出「七加三加六加九加五，小计」，它打出每个数字并算出答案 30。</p>
+        </div>
+        <div class="tl-item">
+          <div class="yr">1986</div>
+          <h3>Tangora</h3>
+          <div class="who">IBM</div>
+          <p>词汇量达到 2 万。它采用的方法——隐马尔可夫模型加统计语言模型——成为此后二十年的行业标准。</p>
+        </div>
+        <div class="tl-item">
+          <div class="yr">2011</div>
+          <h3>深度学习进场</h3>
+          <div class="who">Microsoft · Apple · Google</div>
+          <p>神经网络开始替换统计模型，识别错误率显著下降。同一年，Siri 随 iPhone 4S 发布，语音识别第一次进入亿万人的口袋。</p>
+        </div>
+        <div class="tl-item">
+          <div class="yr">2015</div>
+          <h3>Deep Speech 2</h3>
+          <div class="who">Baidu</div>
+          <p>用 16 块 GPU、1.2 万小时数据训练的大规模端到端系统，中文与英文识别能力大幅跃升。</p>
+        </div>
+        <div class="tl-item">
+          <div class="yr">2020</div>
+          <h3>Conformer</h3>
+          <div class="who">Google</div>
+          <p>把卷积与 Transformer 结合进一个网络，同时擅长捕捉局部音色与全局语义，成为主流架构。</p>
+        </div>
+        <div class="tl-item">
+          <div class="yr">2022</div>
+          <h3>Whisper</h3>
+          <div class="who">OpenAI</div>
+          <p>用 68 万小时弱标注音频训练的通用模型，覆盖近百种语言，开源发布。语音识别从「精调专用系统」走向「通用大模型」。</p>
+        </div>
+        <div class="tl-item">
+          <div class="yr">2026</div>
+          <h3>回到本地</h3>
+          <div class="who">On-device ASR</div>
+          <p>6 亿参数的模型已能在普通笔记本电脑上离线运行，识别速度快于实时五十倍。声音不需要再离开你的设备。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CHINA ================= -->
+  <section class="cn" id="cn">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">03 · 中国语音</div>
+        <h2>一句话，逼出来的自主研发</h2>
+        <p>中文的语音识别，曾是一道别人不想解的题。科大讯飞的故事，是理解这道题的切口。</p>
+      </div>
+      <div class="cn-grid">
+        <div class="cn-stats" data-cn>
+          <div class="cstat"><div class="num"><span data-num="66">66</span>%</div><div class="lab">2010 年中文识别准确率</div></div>
+          <div class="cstat"><div class="num"><span data-num="98">98</span>%+</div><div class="lab">今天的识别准确率</div></div>
+          <div class="cstat"><div class="num">4.3<em>亿</em></div><div class="lab">讯飞输入法用户总数</div></div>
+          <div class="cstat"><div class="num"><span data-num="202">202</span> 种</div><div class="lab">支持的方言种类 · 覆盖 288 城</div></div>
+        </div>
+        <div>
+          <p><b style="color:var(--ink)">1999 年</b>，一群中国科学技术大学的博士生成立科大讯飞，专攻中文语音。当时中文语音合成与识别的高端市场基本被国外厂商占据。</p>
+          <p><b style="color:var(--ink)">2007 年</b>，讯飞做出一个艰难决定：放弃占公司营收 15% 的代理业务，把全部精力押在自主研发上。此后通过深度学习与数据的「涟漪效应」，把中文识别率一路从 66% 提到 98% 以上。</p>
+          <p><b style="color:var(--ink)">2010 年 10 月 28 日</b>，全球第一款中文语音输入法发布。今天，讯飞输入法用户超过 4.3 亿，语音输入渗透率约 75%；讯飞星火语音大模型把方言识别扩展到 202 种。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DEMO ================= -->
+  <section id="demo">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">04 · 两层模型</div>
+        <h2>同一个读音，谁来决定写哪个字</h2>
+        <p>中文里同音字太多。「jī qì xué xí」到底是哪四个字？声学模型给出候选，语言模型拍板。</p>
+      </div>
+      <div class="demo-grid">
+        <div class="demo-box" data-demo>
+          <div class="d-title">声学模型 · 听到的候选</div>
+          <div class="demo-cands">
+            <div class="cand"><span>机 器 学 习</span><span class="score">0.32</span></div>
+            <div class="cand"><span>机 气 学 习</span><span class="score">0.28</span></div>
+            <div class="cand"><span>激 起 学 习</span><span class="score">0.21</span></div>
+            <div class="cand"><span>积 器 学 习</span><span class="score">0.19</span></div>
+          </div>
+        </div>
+        <div class="demo-out" data-demo>
+          <div class="d-title">语言模型 · 最终的输出</div>
+          <div class="pinyin">jī qì xué xí</div>
+          <div class="result" id="demoResult">机器学习</div>
+          <p class="note">语言模型读过海量文本，知道「机器学习」是一个常见组合，而「机气学习」几乎不会出现。它把最合理的那个字串挑出来——这就是两层模型配合的方式。点击重放：</p>
+          <button class="demo-btn" id="demoBtn" type="button">重新识别</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= APPS ================= -->
+  <section id="apps">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">05 · 身边的应用</div>
+        <h2>它已经无处不在</h2>
+        <p>语音识别很少以「语音识别」的名字出现。它藏在日常工具的背后。</p>
+      </div>
+      <div class="apps-grid" data-apps>
+        <div class="app"><div class="idx">01</div><h3>语音助手</h3><p>Siri、小爱同学、小度——「喊一声」就能设闹钟、查天气，声音成为新的操作界面。</p><div class="bar"></div></div>
+        <div class="app"><div class="idx">02</div><h3>语音输入法</h3><p>说一句，出一行字。讯飞输入法日活过亿，语音输入渗透率约 75%。</p><div class="bar"></div></div>
+        <div class="app"><div class="idx">03</div><h3>实时字幕</h3><p>会议纪要、网课字幕、视频自动配字幕——把「听」变成「读」。</p><div class="bar"></div></div>
+        <div class="app"><div class="idx">04</div><h3>法庭与问诊</h3><p>庭审过程全程留痕、自动生成记录；医生口述病历，识别系统直接落成文字。</p><div class="bar"></div></div>
+        <div class="app"><div class="idx">05</div><h3>客服与质检</h3><p>呼叫中心实时转写每一通电话，自动提取要点、监督服务质量。</p><div class="bar"></div></div>
+        <div class="app"><div class="idx">06</div><h3>无障碍</h3><p>为听障者生成实时字幕，为视障者朗读屏幕——语音识别是信息无障碍的基石。</p><div class="bar"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CHALLENGES ================= -->
+  <section class="chal" id="chal">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">06 · 还没听懂的</div>
+        <h2>听得准，不等于听得懂</h2>
+        <p>在安静房间里，识别准确率已超过 98%。但真实世界不是安静的房间。</p>
+      </div>
+      <div class="chal-grid">
+        <div class="chal-col" data-ch>
+          <h3>今天的难题</h3>
+          <div class="chal-item"><b>噪声与远场</b><p>车间、街头、车里——背景噪声和距离会让信号变脏，最强系统也会犯错。</p></div>
+          <div class="chal-item"><b>方言与口音</b><p>202 种方言已经能识别，但口音是连续谱，边界永远在移动。</p></div>
+          <div class="chal-item"><b>多人重叠</b><p>几个人同时说话时，把声音拆开、各归各人，仍是研究前沿。</p></div>
+          <div class="chal-item"><b>小语种</b><p>Whisper 覆盖近百种语言，但世界上有七千多种语言，多数几乎没有语音数据。</p></div>
+        </div>
+        <div class="chal-col right" data-ch>
+          <h3>正在发生的方向</h3>
+          <div class="chal-item"><b>端侧离线</b><p>识别在手机、笔记本本地完成，语音不离开设备——隐私与延迟同时解决。</p></div>
+          <div class="chal-item"><b>大模型听懂意图</b><p>从「转成文字」走向「理解意图」：说一个目标，直接得到一份成稿。</p></div>
+          <div class="chal-item"><b>多模态</b><p>看口型、看表情、看场景——结合视觉让机器在嘈杂环境里听得更准。</p></div>
+          <div class="chal-item"><b>低资源语言</b><p>用更少的数据教会机器更多语言，让七千种语言都有人听。</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="f-grid">
+      <div>
+        <h3>关于本项目</h3>
+        <p>人工智能概论课程 · 项目研究报告（二）<br>项目：语音识别（语音理解）<br>参考教材：《人工智能通识》王东、马少平 著，清华大学出版社，2025 年 1 月。本页按「流程—历史—中国实践—原理—应用—挑战」的结构展开。</p>
+      </div>
+      <div>
+        <h3>关键数字</h3>
+        <p>1952 · 第一个语音识别系统<br>1986 · HMM 成为标准<br>2010.10.28 · 首款中文语音输入法<br>2022 · Whisper 开源<br>2026 · 端侧离线成为现实</p>
+      </div>
+      <div>
+        <h3>参考资料</h3>
+        <ol class="refs">
+          <li><a href="https://arxiv.org/pdf/2212.04356" target="_blank" rel="noopener">OpenAI · Robust Speech Recognition via Large-Scale Weak Supervision (Whisper)</a></li>
+          <li><a href="https://www.ibm.com/history/voice-recognition" target="_blank" rel="noopener">IBM · Speech recognition 历史档案</a></li>
+          <li><a href="http://ah.xinhuanet.com/20240511/b8248fc0bccd4eae80f5285abdb901b2/c.html" target="_blank" rel="noopener">新华网 · 科大讯飞逐梦 AI（2024）</a></li>
+          <li><a href="https://www.jiqizhixin.com/articles/2026-10-27-16" target="_blank" rel="noopener">机器之心 · 讯飞语音输入回顾（2026）</a></li>
+          <li><a href="https://www.iflytek.com/news/1349" target="_blank" rel="noopener">科大讯飞 · 输入法用户与方言数据</a></li>
+          <li><a href="https://aiwiki.ai/wiki/automatic_speech_recognition_models" target="_blank" rel="noopener">AI Wiki · ASR 模型综述</a></li>
+        </ol>
+      </div>
+    </div>
+    <div class="credit">
+      <span>语音识别 · ASR — 项目研究报告</span>
+      <span>HTML / CSS / GSAP · GitHub Pages</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/ScrollTrigger.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/SplitText.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  if (!window.gsap) return;
+  gsap.registerPlugin(ScrollTrigger, SplitText);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- waveform ---------- */
+  const waveEl = document.getElementById("heroWave");
+  if (waveEl) {
+    let pts = [], x = 0, y = 90;
+    const seed = [0.9,0.35,0.6,0.2,0.75,0.45,0.55,0.3,0.8,0.5,0.65,0.4,0.7,0.25,0.85,0.5];
+    for (let i=0;i<=16;i++){
+      const ny = 90 + (i%2? 1:-1) * 18 * (0.4 + seed[i%16] * 1.1);
+      pts.push([x,ny]); x += 520/16;
+    }
+    let d = "M0,90";
+    pts.forEach((p,idx)=>{
+      const mx = (pts[idx][0] + (pts[idx+1] ? pts[idx+1][0] : 520)) / 2;
+      d += " Q " + mx + "," + p[1] + " " + (idx+1 < pts.length ? pts[idx+1][0] : 520) + "," + (idx+1 < pts.length ? pts[idx+1][1] : 90);
+    });
+    const path = document.createElementNS("http://www.w3.org/2000/svg","path");
+    path.setAttribute("d", d);
+    path.setAttribute("stroke","#34d8b0"); path.setAttribute("stroke-width","2"); path.setAttribute("fill","none");
+    path.setAttribute("pathLength","1"); path.setAttribute("stroke-dasharray","1"); path.setAttribute("stroke-dashoffset","1");
+    path.setAttribute("stroke-linecap","round");
+    const path2 = path.cloneNode();
+    path2.setAttribute("stroke","rgba(52,216,176,.16)"); path2.setAttribute("stroke-width","8"); path2.setAttribute("stroke-dasharray","1"); path2.setAttribute("stroke-dashoffset","1");
+    waveEl.appendChild(path2); waveEl.appendChild(path);
+    if (!reduced) {
+      gsap.to([path,path2], { strokeDashoffset:0, duration:2.2, ease:"power2.inOut", delay:.4 });
+    } else {
+      path.setAttribute("stroke-dashoffset","0"); path2.setAttribute("stroke-dashoffset","0");
+    }
+  }
+
+  /* ---------- eq bars ---------- */
+  const eq = document.getElementById("eqBars");
+  if (eq) {
+    for (let i=0;i<48;i++){
+      const b = document.createElement("i");
+      b.style.height = (8 + Math.random()*64) + "px";
+      eq.appendChild(b);
+    }
+    if (!reduced) {
+      const bars = eq.querySelectorAll("i");
+      gsap.from(bars, { scaleY:0, transformOrigin:"bottom", duration:.8, ease:"power3.out", stagger:{ each:.012, from:"random" }, delay:.6 });
+    }
+  }
+
+  /* ---------- hero ---------- */
+  if (!reduced) {
+    const tl = gsap.timeline({ defaults:{ ease:"power3.out" } });
+    tl.from(".kicker", { y:24, autoAlpha:0, duration:.8 }, .05)
+      .from(".hero .sub", { y:28, autoAlpha:0, duration:.8 }, .2)
+      .from(".fact", { y:24, autoAlpha:0, duration:.8 }, .34);
+    const title = document.getElementById("heroTitle");
+    if (title) {
+      const split = SplitText.create(title, { type:"chars" });
+      tl.from(split.chars, { yPercent:110, autoAlpha:0, stagger:.04, duration:.9, ease:"power4.out" }, .02);
+    }
+    tl.from(".wave-stage", { autoAlpha:0, y:40, duration:1 }, .3);
+  } else {
+    document.querySelectorAll("[data-hero],[data-pipe],[data-cn],[data-demo],[data-apps],[data-ch],[data-tl]").forEach(e=>e.style.opacity=1);
+  }
+
+  /* ---------- pipeline steps ---------- */
+  if (!reduced) {
+    gsap.utils.toArray("[data-pipe] .pstep").forEach((el,i)=>{
+      gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 85%" }, y:34, autoAlpha:0, duration:.8, delay:(i%5)*.08, ease:"power2.out" });
+    });
+  }
+
+  /* ---------- timeline progress ---------- */
+  const tlWrap = document.querySelector("[data-tl]");
+  if (tlWrap) {
+    const items = tlWrap.querySelectorAll(".tl-item");
+    if (!reduced) {
+      const prog = document.getElementById("tlProg");
+      gsap.fromTo(prog, { scaleY:0 }, {
+        scaleY:1, ease:"none",
+        scrollTrigger:{ trigger:tlWrap, start:"top 75%", end:"bottom 60%", scrub:.6 }
+      });
+      items.forEach((el,i)=>{
+        gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 82%" }, x:-36, autoAlpha:0, duration:.9, ease:"power2.out" });
+        ScrollTrigger.create({
+          trigger:el, start:"top 55%", end:"bottom 45%",
+          onToggle(self){ el.classList.toggle("act", self.isActive); }
+        });
+      });
+    } else {
+      items.forEach(el=>el.classList.add("act"));
+    }
+  }
+
+  /* ---------- china counters ---------- */
+  if (!reduced) {
+    gsap.utils.toArray("[data-cn] [data-num]").forEach(el=>{
+      const target = parseInt(el.dataset.num,10);
+      const obj = { v:0 };
+      gsap.to(obj, { v:target, duration:1.6, ease:"power2.out",
+        scrollTrigger:{ trigger:el, start:"top 85%", once:true },
+        onUpdate(){ el.textContent = Math.round(obj.v); } });
+    });
+    gsap.from("[data-cn] .cstat", { scrollTrigger:{ trigger:".cn-stats", start:"top 80%" }, y:36, autoAlpha:0, duration:.9, stagger:.1, ease:"power2.out" });
+  }
+
+  /* ---------- demo typing ---------- */
+  const demoResult = document.getElementById("demoResult");
+  const demoBtn = document.getElementById("demoBtn");
+  let demoSplit = null;
+  function typeDemo(){
+    if (!demoResult) return;
+    if (!demoSplit) demoSplit = SplitText.create(demoResult, { type:"chars" });
+    demoSplit.chars.forEach(c=>{ c.style.opacity = 0; });
+    const cands = document.querySelectorAll(".demo-cands .cand");
+    if (reduced) { demoSplit.chars.forEach(c=>c.style.opacity=1); return; }
+    const tl = gsap.timeline();
+    tl.to(cands[0], { borderColor:"#34d8b0", backgroundColor:"rgba(52,216,176,.07)", duration:.5 }, 0);
+    tl.to(demoSplit.chars, { autoAlpha:1, stagger:.14, duration:.3, ease:"none" }, .6);
+    tl.to(cands[0], { borderColor:"rgba(233,238,243,.14)", backgroundColor:"transparent", duration:.5 }, "+=0.4");
+  }
+  if (demoBtn) demoBtn.addEventListener("click", typeDemo);
+  if (!reduced && demoResult) {
+    ScrollTrigger.create({ trigger:".demo-grid", start:"top 70%", once:true, onEnter:typeDemo });
+  }
+
+  /* ---------- apps ---------- */
+  if (!reduced) {
+    gsap.utils.toArray("[data-apps] .app").forEach((el,i)=>{
+      gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 88%" }, y:40, autoAlpha:0, duration:.8, delay:(i%3)*.1, ease:"power2.out" });
+    });
+    gsap.utils.toArray("[data-ch]").forEach((el,i)=>{
+      gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 85%" }, y:40, autoAlpha:0, duration:1, delay:i*.12, ease:"power2.out" });
+    });
+  }
+
+  window.addEventListener("load", ()=>ScrollTrigger.refresh());
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>ScrollTrigger.refresh());
+})();
+</script>
+</body>
+</html>

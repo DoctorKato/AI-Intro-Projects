@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>围棋国手 · AlphaGo 与一场人机对弈</title>
+<meta name="description" content="人工智能概论项目研究：围棋国手。AlphaGo 如何思考围棋——蒙特卡洛树搜索、策略网络与价值网络，从2016年人机大战到AlphaGo Zero。">
+<meta name="theme-color" content="#f6f1e6">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700;900&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f6f1e6; --paper2:#efe7d5; --ink:#1b1610; --muted:#6f675a;
+    --line:#ddd3bf; --red:#a8422f; --wood:#c9a063; --stone:#141110;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden; line-height:1.8;
+  }
+  .wrap{max-width:1200px;margin:0 auto;padding:0 40px}
+  @media(max-width:700px){.wrap{padding:0 20px}}
+  .mono{font-family:"Space Grotesk",monospace}
+  .serif{font-family:"Noto Serif SC",serif}
+  a{color:inherit}
+
+  /* ---------- nav ---------- */
+  nav{
+    position:fixed;top:0;left:0;right:0;z-index:100;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 40px;background:rgba(246,241,230,.88);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  @media(max-width:700px){nav{padding:12px 20px}}
+  .nav-brand{font-family:"Noto Serif SC",serif;font-weight:900;font-size:1rem;letter-spacing:.08em;text-decoration:none}
+  .nav-brand b{color:var(--red)}
+  .nav-links{display:flex;gap:28px}
+  .nav-links a{
+    text-decoration:none;font-size:.8rem;letter-spacing:.1em;color:var(--muted);
+    position:relative;padding:6px 0;transition:color .25s;
+  }
+  .nav-links a::after{
+    content:"";position:absolute;left:0;bottom:0;height:1px;width:0;background:var(--ink);
+    transition:width .3s ease;
+  }
+  .nav-links a:hover{color:var(--ink)}
+  .nav-links a:hover::after{width:100%}
+  @media(max-width:900px){.nav-links{display:none}}
+  .nav-back{font-family:"Space Grotesk",monospace;font-size:.75rem;letter-spacing:.16em;color:var(--muted);text-decoration:none;transition:color .25s}
+  .nav-back:hover{color:var(--ink)}
+
+  /* ---------- hero ---------- */
+  .hero{
+    position:relative;min-height:100svh;
+    padding:110px max(40px,calc((100vw - 1200px)/2)) 40px;
+  }
+  .hero .wrap{max-width:none;padding:0;display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:40px}
+  @media(max-width:900px){.hero .wrap{grid-template-columns:1fr;padding-top:0;gap:20px}}
+  .kicker{
+    font-family:"Space Grotesk",monospace;font-size:.8rem;letter-spacing:.3em;
+    color:var(--muted);text-transform:uppercase;margin-bottom:1.6rem;
+  }
+  .hero h1{
+    font-family:"Noto Serif SC",serif;font-weight:900;
+    font-size:clamp(3rem,8.5vw,6.4rem);line-height:1.08;letter-spacing:.04em;
+  }
+  .hero h1 .char{display:inline-block}
+  .hero .sub{
+    margin-top:1.8rem;font-size:clamp(1rem,1.6vw,1.15rem);color:var(--muted);max-width:30em;
+  }
+  .hero .fact{
+    margin-top:2.6rem;padding-top:1.2rem;border-top:1px solid var(--line);
+    display:flex;gap:36px;flex-wrap:wrap;
+  }
+  .fact div{min-width:120px}
+  .fact .num{font-family:"Space Grotesk",monospace;font-weight:700;font-size:1.7rem;letter-spacing:.02em}
+  .fact .num em{font-style:normal;color:var(--red)}
+  .fact .lab{font-size:.72rem;color:var(--muted);letter-spacing:.14em;margin-top:2px}
+  .board-holder{position:relative;display:flex;justify-content:center}
+  @media(max-width:900px){.board-holder{max-width:420px;margin:0 auto}}
+  .board-cap{
+    position:absolute;bottom:-2px;left:50%;transform:translateX(-50%);
+    font-size:.68rem;letter-spacing:.3em;color:var(--muted);white-space:nowrap;
+  }
+  .scroll-hint{
+    position:absolute;bottom:26px;left:50%;transform:translateX(-50%);
+    font-family:"Space Grotesk",monospace;font-size:.68rem;letter-spacing:.3em;color:var(--muted);
+    display:flex;flex-direction:column;align-items:center;gap:10px;
+  }
+  .scroll-hint::after{content:"";width:1px;height:44px;background:var(--line);animation:hint 2.2s ease-in-out infinite}
+  @keyframes hint{0%,100%{transform:scaleY(.4);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}}
+  @media(max-width:900px){.scroll-hint{display:none}}
+
+  /* ---------- section base ---------- */
+  section{padding:14vh 0}
+  .sec-head{margin-bottom:clamp(2.4rem,5vh,4rem)}
+  .sec-no{font-family:"Space Grotesk",monospace;font-size:.78rem;letter-spacing:.3em;color:var(--red);text-transform:uppercase}
+  .sec-head h2{
+    font-family:"Noto Serif SC",serif;font-weight:900;margin-top:.8rem;
+    font-size:clamp(1.9rem,4.6vw,3.4rem);line-height:1.2;letter-spacing:.03em;
+  }
+  .sec-head p{color:var(--muted);max-width:42em;margin-top:1rem;font-size:.98rem}
+
+  /* ---------- why go ---------- */
+  .why{background:var(--paper2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .why-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,5rem);align-items:center}
+  @media(max-width:900px){.why-grid{grid-template-columns:1fr}}
+  .big-num{font-family:"Space Grotesk",monospace;font-weight:700;line-height:1.1}
+  .n170{font-size:clamp(3.4rem,9vw,7rem)}
+  .n80{font-size:clamp(2.2rem,6vw,4.6rem);color:var(--muted)}
+  .why .label{font-size:.8rem;letter-spacing:.16em;color:var(--muted);margin-top:.6rem}
+  .why .note{margin-top:1.6rem;color:var(--muted);font-size:.95rem;max-width:30em}
+  .cmp{display:grid;grid-template-columns:auto 1fr;gap:16px 20px;align-items:center;margin-top:2rem}
+  .cmp .mini{margin:0}
+  .cmp .txt{font-size:.85rem;color:var(--muted)}
+  .cmp .txt b{color:var(--ink)}
+
+  /* ---------- match story (pinned) ---------- */
+  .match{background:var(--ink);color:#f2ecdf;position:relative}
+  .match .inner{position:relative}
+  .match-panel{height:100svh;display:flex;flex-direction:column;justify-content:center}
+  .match-head{
+    display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:12px;
+    padding-bottom:1.2rem;border-bottom:1px solid rgba(242,236,223,.22);margin-bottom:clamp(2rem,6vh,4rem);
+  }
+  .match-head .no{font-family:"Space Grotesk",monospace;font-size:.78rem;letter-spacing:.3em;color:var(--wood)}
+  .match-head .year{font-family:"Space Grotesk",monospace;font-size:clamp(1.6rem,4vw,2.6rem);font-weight:700;color:#f2ecdf}
+  .match-phase{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,4rem);align-items:center}
+  @media(max-width:900px){.match-phase{grid-template-columns:1fr}}
+  @media(max-width:900px){.match-panel{display:none}}
+  .phase-opp{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(2rem,5vw,3.4rem);line-height:1.15}
+  .phase-opp .vs{color:var(--wood);font-family:"Space Grotesk",monospace;font-weight:500;font-size:.55em;vertical-align:middle;margin:0 .3em}
+  .phase-score{font-family:"Space Grotesk",monospace;font-weight:700;font-size:clamp(2.4rem,6vw,4.4rem);color:var(--wood);margin-top:1.2rem}
+  .phase-desc{color:rgba(242,236,223,.78);font-size:.95rem;max-width:34em}
+  .phase-desc .hl{color:#f2ecdf;font-weight:700}
+  .match-phase .board{max-width:340px;margin-left:auto}
+  @media(max-width:900px){.match-phase .board{margin:0 auto;max-width:280px}}
+  .match-dots{position:absolute;right:0;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;z-index:5}
+  .match-dots i{width:8px;height:8px;border-radius:50%;background:rgba(242,236,223,.25);display:block;transition:background .3s}
+  .match-dots i.on{background:var(--wood)}
+  @media(max-width:700px){.match-dots{display:none}}
+  /* mobile: stacked cards instead of pin */
+  .match-stack{display:none;gap:40px}
+  @media(max-width:900px){.match-stack{display:flex;flex-direction:column}}
+
+  /* ---------- how it thinks ---------- */
+  .think-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,5rem);align-items:start}
+  @media(max-width:900px){.think-grid{grid-template-columns:1fr}}
+  .think-cards{display:flex;flex-direction:column;gap:0}
+  .tcard{border-top:1px solid var(--line);padding:1.6rem 0;display:grid;grid-template-columns:56px 1fr;gap:20px;align-items:start}
+  .tcard:last-child{border-bottom:1px solid var(--line)}
+  .tcard .no{font-family:"Space Grotesk",monospace;font-size:.85rem;color:var(--red);font-weight:500}
+  .tcard h3{font-family:"Noto Serif SC",serif;font-weight:700;font-size:1.15rem;margin-bottom:.35rem}
+  .tcard p{color:var(--muted);font-size:.9rem}
+  .diagram{
+    background:var(--paper2);border:1px solid var(--line);border-radius:4px;
+    padding:clamp(1.4rem,3vw,2.2rem);position:relative;overflow:hidden;
+  }
+  .diagram .d-title{font-family:"Space Grotesk",monospace;font-size:.72rem;letter-spacing:.24em;color:var(--muted);text-transform:uppercase;margin-bottom:1.6rem}
+  .diagram svg{width:100%;height:auto;display:block}
+  .pulse{stroke-dasharray:6 8;animation:dash 1.6s linear infinite}
+  @keyframes dash{to{stroke-dashoffset:-14}}
+
+  /* ---------- two moves ---------- */
+  .moves{background:var(--paper2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .moves-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,4rem)}
+  @media(max-width:900px){.moves-grid{grid-template-columns:1fr}}
+  .move-card{border:1px solid var(--line);border-radius:4px;padding:clamp(1.6rem,3.5vw,2.6rem);background:var(--paper)}
+  .move-tag{display:inline-block;font-family:"Space Grotesk",monospace;font-size:.7rem;letter-spacing:.22em;padding:5px 12px;border:1px solid var(--red);color:var(--red);border-radius:99px;text-transform:uppercase}
+  .move-card.g2 .move-tag{border-color:var(--ink);color:var(--ink)}
+  .move-card h3{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(1.5rem,3vw,2rem);margin:1.2rem 0 .6rem}
+  .move-card .mv{font-family:"Space Grotesk",monospace;font-size:.9rem;color:var(--red);font-weight:500;letter-spacing:.08em}
+  .move-card.g2 .mv{color:var(--ink)}
+  .move-card p{color:var(--muted);font-size:.92rem;margin-top:1rem}
+  .move-card .board{max-width:260px;margin:1.6rem auto 0}
+
+  /* ---------- zero ---------- */
+  .zero-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(2rem,5vw,5rem);align-items:center}
+  @media(max-width:900px){.zero-grid{grid-template-columns:1fr}}
+  .zero-stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+  .zstat{background:var(--paper);padding:clamp(1.2rem,2.6vw,1.9rem)}
+  .zstat .num{font-family:"Space Grotesk",monospace;font-weight:700;font-size:clamp(2rem,4.6vw,3.2rem);color:var(--red)}
+  .zstat .lab{font-size:.78rem;color:var(--muted);letter-spacing:.1em;margin-top:.3rem}
+  .zero p{color:var(--muted);font-size:.95rem;margin-top:1.6rem;max-width:36em}
+
+  /* ---------- beyond ---------- */
+  .beyond{background:var(--ink);color:#f2ecdf}
+  .beyond .sec-head h2{color:#f2ecdf}
+  .beyond .sec-head p{color:rgba(242,236,223,.7)}
+  .beyond .sec-no{color:var(--wood)}
+  .b-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:rgba(242,236,223,.18);border:1px solid rgba(242,236,223,.18)}
+  @media(max-width:900px){.b-grid{grid-template-columns:1fr}}
+  .bcard{background:var(--ink);padding:clamp(1.6rem,3vw,2.4rem);transition:background .35s ease}
+  .bcard:hover{background:#26211a}
+  .bcard .no{font-family:"Space Grotesk",monospace;font-size:.78rem;letter-spacing:.26em;color:var(--wood)}
+  .bcard h3{font-family:"Noto Serif SC",serif;font-weight:900;font-size:1.5rem;margin:.9rem 0 .6rem}
+  .bcard .yr{font-family:"Space Grotesk",monospace;font-size:.8rem;color:var(--wood)}
+  .bcard p{color:rgba(242,236,223,.72);font-size:.88rem;margin-top:.8rem}
+  .bcard .line{width:28px;height:2px;background:var(--wood);margin-top:1.4rem;transition:width .4s ease}
+  .bcard:hover .line{width:64px}
+
+  /* ---------- after ---------- */
+  .after-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,5rem)}
+  @media(max-width:900px){.after-grid{grid-template-columns:1fr}}
+  .after-list{border-top:1px solid var(--line)}
+  .aitem{padding:1.4rem 0;border-bottom:1px solid var(--line)}
+  .aitem .yr{font-family:"Space Grotesk",monospace;font-size:.8rem;color:var(--red);letter-spacing:.14em}
+  .aitem h3{font-family:"Noto Serif SC",serif;font-weight:700;font-size:1.1rem;margin:.35rem 0}
+  .aitem p{color:var(--muted);font-size:.9rem}
+  .think-q{
+    background:var(--paper2);border:1px solid var(--line);border-radius:4px;
+    padding:clamp(1.8rem,3.5vw,2.6rem);align-self:start;position:sticky;top:110px;
+  }
+  .think-q .tag{font-family:"Space Grotesk",monospace;font-size:.7rem;letter-spacing:.26em;color:var(--red);text-transform:uppercase}
+  .think-q h3{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(1.4rem,2.6vw,1.8rem);line-height:1.5;margin:1.2rem 0 1rem}
+  .think-q p{color:var(--muted);font-size:.9rem}
+  @media(max-width:900px){.think-q{position:static}}
+
+  /* ---------- footer ---------- */
+  footer{border-top:1px solid var(--line);padding:5vh 0 6vh}
+  .f-grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:clamp(2rem,4vw,4rem)}
+  @media(max-width:900px){.f-grid{grid-template-columns:1fr}}
+  footer h3{font-family:"Space Grotesk",monospace;font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;color:var(--ink);margin-bottom:1.2rem}
+  footer p,footer li{font-size:.82rem;color:var(--muted);line-height:2}
+  .refs{list-style:none;counter-reset:ref}
+  .refs li{counter-increment:ref;position:relative;padding-left:2.2em}
+  .refs li::before{content:counter(ref,decimal-leading-zero);position:absolute;left:0;font-family:"Space Grotesk",monospace;font-size:.7rem;color:var(--red)}
+  .refs a{color:var(--muted);text-decoration:none;border-bottom:1px solid var(--line);transition:color .25s,border-color .25s}
+  .refs a:hover{color:var(--ink);border-color:var(--ink)}
+  .credit{margin-top:3.5rem;padding-top:1.6rem;border-top:1px solid var(--line);font-size:.75rem;color:var(--muted);letter-spacing:.06em;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-brand" href="index.html">围棋国手<b>·</b>AlphaGo</a>
+  <div class="nav-links">
+    <a href="#why">为什么是围棋</a>
+    <a href="#match">三场棋</a>
+    <a href="#think">它如何思考</a>
+    <a href="#moves">神之一手</a>
+    <a href="#zero">自学成才</a>
+    <a href="#after">落子之后</a>
+  </div>
+  <a class="nav-back" href="index.html">三项目 →</a>
+</nav>
+
+<main>
+  <!-- ================= HERO ================= -->
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <div class="kicker" data-hero>项目 32 · 博弈决策</div>
+        <h1 id="heroTitle" data-hero>围棋国手</h1>
+        <p class="sub" data-hero>围棋被认为是人类智力的最后堡垒。2016 年，一个名叫 AlphaGo 的程序在十九路棋盘上落下棋子——堡垒失守，人工智能的新时代随之开启。</p>
+        <div class="fact" data-hero>
+          <div><div class="num"><em>4 : 1</em></div><div class="lab">2016.03 · 首尔 · 胜李世石</div></div>
+          <div><div class="num">2<em>亿</em>+</div><div class="lab">全球观看直播人数</div></div>
+          <div><div class="num">10<sup>170</sup></div><div class="lab">围棋的可能局面数</div></div>
+        </div>
+      </div>
+      <div class="board-holder" data-hero>
+        <div id="heroBoard" class="board" style="width:min(46vw,520px)"></div>
+        <div class="board-cap">NINETEEN LINES · 一局棋</div>
+      </div>
+    </div>
+    <div class="scroll-hint">SCROLL</div>
+  </section>
+
+  <!-- ================= WHY ================= -->
+  <section class="why" id="why">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">01 · 为什么是围棋</div>
+        <h2>一盘棋，比宇宙还大</h2>
+        <p>1997 年，IBM 的「深蓝」战胜国际象棋世界冠军卡斯帕罗夫。但围棋被认为是另一回事：它的分支多到无法穷举，单靠暴力计算走不通。人们普遍相信，机器要战胜人类顶尖棋手，至少还要十年。</p>
+      </div>
+      <div class="why-grid">
+        <div>
+          <div class="big-num n170" data-count="170" data-unit="10^">10<sup>170</sup></div>
+          <div class="label">围棋的可能局面数（约）</div>
+          <div class="big-num n80" style="margin-top:2rem">10<sup>80</sup></div>
+          <div class="label">可观测宇宙的原子总数（约）</div>
+          <p class="note">可能的棋局比宇宙中的原子还多。任何试图「算遍所有可能」的路线，在围棋面前都会失效。机器必须学会另一件事——判断。</p>
+        </div>
+        <div>
+          <div class="cmp">
+            <svg class="mini" id="chessMini" width="132" height="132" viewBox="0 0 132 132"></svg>
+            <div class="txt"><b>国际象棋 · 8×8</b><br>1997 年，深蓝靠搜索数亿个局面战胜卡斯帕罗夫——这是「算得快」的胜利。</div>
+          </div>
+          <div class="cmp">
+            <svg class="mini" id="goMini" width="132" height="132" viewBox="0 0 132 132"></svg>
+            <div class="txt"><b>围棋 · 19×19</b><br>局面数约 10¹⁷⁰，搜索空间远超任何计算机的算力上限。AlphaGo 必须「学会下棋」，而不只是「算棋」。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MATCH (pinned story) ================= -->
+  <section class="match" id="match" style="padding:0">
+    <div class="wrap inner">
+      <div class="match-dots"><i class="on" data-dot></i><i data-dot></i><i data-dot></i></div>
+
+      <div class="match-panel" data-pinned>
+        <div class="match-head">
+          <span class="no">02 · 三场棋</span>
+          <span class="year" data-year>2015</span>
+        </div>
+        <div class="match-phase">
+          <div>
+            <div class="phase-opp">AlphaGo <span class="vs">VS</span> 樊麾</div>
+            <div class="phase-score">5 : 0</div>
+            <p class="phase-desc">
+              <span class="hl">2015 年 10 月，伦敦。</span>AlphaGo 击败欧洲围棋冠军樊麾，这是程序第一次在正式比赛中战胜职业棋手。2016 年 1 月，成果以论文形式登上《自然》杂志。
+            </p>
+          </div>
+          <div class="board" id="board1"></div>
+        </div>
+      </div>
+
+      <div class="match-panel" data-pinned>
+        <div class="match-head">
+          <span class="no">02 · 三场棋</span>
+          <span class="year" data-year>2016</span>
+        </div>
+        <div class="match-phase">
+          <div>
+            <div class="phase-opp">AlphaGo <span class="vs">VS</span> 李世石</div>
+            <div class="phase-score">4 : 1</div>
+            <p class="phase-desc">
+              <span class="hl">2016 年 3 月，首尔四季酒店。</span>五番棋，全球超过 2 亿人观看直播。李世石——手握 18 个世界冠军的传奇棋手——仅赢下第四局，那也是人类面对 AlphaGo 赢过的唯一一局。
+            </p>
+          </div>
+          <div class="board" id="board2"></div>
+        </div>
+      </div>
+
+      <div class="match-panel" data-pinned>
+        <div class="match-head">
+          <span class="no">02 · 三场棋</span>
+          <span class="year" data-year>2017</span>
+        </div>
+        <div class="match-phase">
+          <div>
+            <div class="phase-opp">AlphaGo <span class="vs">VS</span> 柯洁</div>
+            <div class="phase-score">3 : 0</div>
+            <p class="phase-desc">
+              <span class="hl">2017 年 5 月，乌镇。</span>面对当时的世界第一人柯洁，AlphaGo 三战全胜。赛后，DeepMind 宣布 AlphaGo 退役，不再参加正式比赛——「棋」这一章，就此合上。
+            </p>
+          </div>
+          <div class="board" id="board3"></div>
+        </div>
+      </div>
+
+      <!-- mobile stacked -->
+      <div class="match-stack" style="padding:80px 0">
+        <div>
+          <div class="match-head"><span class="no">02 · 三场棋</span><span class="year">2015 · 伦敦</span></div>
+          <div class="phase-opp">AlphaGo <span class="vs">VS</span> 樊麾</div>
+          <div class="phase-score">5 : 0</div>
+          <p class="phase-desc" style="margin-top:1rem">2015 年 10 月，AlphaGo 击败欧洲围棋冠军樊麾，这是程序第一次在正式比赛中战胜职业棋手。2016 年 1 月，成果登上《自然》杂志。</p>
+        </div>
+        <div>
+          <div class="match-head"><span class="no">02 · 三场棋</span><span class="year">2016 · 首尔</span></div>
+          <div class="phase-opp">AlphaGo <span class="vs">VS</span> 李世石</div>
+          <div class="phase-score">4 : 1</div>
+          <p class="phase-desc" style="margin-top:1rem">五番棋，全球超过 2 亿人观看直播。李世石仅赢下第四局——那也是人类面对 AlphaGo 赢过的唯一一局。</p>
+        </div>
+        <div>
+          <div class="match-head"><span class="no">02 · 三场棋</span><span class="year">2017 · 乌镇</span></div>
+          <div class="phase-opp">AlphaGo <span class="vs">VS</span> 柯洁</div>
+          <div class="phase-score">3 : 0</div>
+          <p class="phase-desc" style="margin-top:1rem">面对当时的世界第一人柯洁，AlphaGo 三战全胜。赛后 DeepMind 宣布 AlphaGo 退役，不再参加正式比赛。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= THINK ================= -->
+  <section id="think">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">03 · 它如何思考</div>
+        <h2>搜索与直觉，缺一不可</h2>
+        <p>AlphaGo 的思路可以概括成一句话：用神经网络学会「直觉」，再用搜索把直觉变成精确的决策。</p>
+      </div>
+      <div class="think-grid">
+        <div class="think-cards">
+          <div class="tcard" data-t>
+            <div class="no">01</div>
+            <div><h3>蒙特卡洛树搜索（MCTS）</h3><p>在棋盘上模拟大量可能的后续走法，统计哪些走法更可能通向胜利。它是 AlphaGo 的「推演引擎」。</p></div>
+          </div>
+          <div class="tcard" data-t>
+            <div class="no">02</div>
+            <div><h3>策略网络</h3><p>面对一个局面，凭「棋感」给出下一步最该走的几个候选点——相当于职业棋手的直觉，把搜索范围从天文数字缩小到几十个。</p></div>
+          </div>
+          <div class="tcard" data-t>
+            <div class="no">03</div>
+            <div><h3>价值网络</h3><p>不必把棋下完，直接估计当前局面的胜率——相当于职业棋手的形势判断，让搜索在关键处停下。</p></div>
+          </div>
+          <div class="tcard" data-t>
+            <div class="no">04</div>
+            <div><h3>强化学习</h3><p>先模仿三千万步人类棋谱打底，再让两个 AlphaGo 互相对弈数百万局，从输赢中自我修正。训练完成时，它已经下过人类棋手一辈子也下不完的棋。</p></div>
+          </div>
+        </div>
+        <div class="diagram" data-d>
+          <div class="d-title">One move · 如何落下一步棋</div>
+          <svg viewBox="0 0 420 520" fill="none" aria-label="AlphaGo落子流程示意：棋局输入策略网络与价值网络，再经蒙特卡洛树搜索选出落子">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0L10 5L0 10z" fill="#a8422f"/>
+              </marker>
+            </defs>
+            <!-- board input -->
+            <rect x="120" y="26" width="180" height="180" rx="4" fill="#fffdf6" stroke="#1b1610" stroke-width="1.4"/>
+            <g stroke="#ddd3bf" stroke-width=".8">
+              <line x1="150" y1="56" x2="150" y2="176"/><line x1="180" y1="56" x2="180" y2="176"/>
+              <line x1="210" y1="56" x2="210" y2="176"/><line x1="240" y1="56" x2="240" y2="176"/>
+              <line x1="270" y1="56" x2="270" y2="176"/><line x1="120" y1="86" x2="300" y2="86"/>
+              <line x1="120" y1="116" x2="300" y2="116"/><line x1="120" y1="146" x2="300" y2="146"/>
+            </g>
+            <circle cx="180" cy="116" r="10" fill="#141110"/><circle cx="240" cy="86" r="10" fill="#fffdf6" stroke="#1b1610"/>
+            <circle cx="210" cy="146" r="10" fill="#141110"/>
+            <text x="210" y="232" text-anchor="middle" font-family="Noto Sans SC" font-size="13" fill="#6f675a">当前棋局</text>
+            <!-- arrows to two nets -->
+            <line x1="170" y1="206" x2="92" y2="266" stroke="#a8422f" stroke-width="1.4" marker-end="url(#arr)"/>
+            <line x1="250" y1="206" x2="328" y2="266" stroke="#a8422f" stroke-width="1.4" marker-end="url(#arr)"/>
+            <!-- policy net -->
+            <rect x="20" y="272" width="150" height="74" rx="4" fill="#efe7d5" stroke="#1b1610" stroke-width="1.2"/>
+            <circle cx="48" cy="296" r="5" fill="#1b1610"/><circle cx="66" cy="296" r="5" fill="#1b1610"/><circle cx="84" cy="296" r="5" fill="#1b1610"/>
+            <circle cx="57" cy="318" r="5" fill="#1b1610"/><circle cx="75" cy="318" r="5" fill="#1b1610"/>
+            <text x="95" y="300" font-family="Noto Sans SC" font-size="13" fill="#1b1610">策略网络</text>
+            <text x="95" y="320" font-family="Noto Sans SC" font-size="10.5" fill="#6f675a">下一步走哪？</text>
+            <!-- value net -->
+            <rect x="250" y="272" width="150" height="74" rx="4" fill="#efe7d5" stroke="#1b1610" stroke-width="1.2"/>
+            <circle cx="278" cy="296" r="5" fill="#1b1610"/><circle cx="296" cy="296" r="5" fill="#1b1610"/><circle cx="314" cy="296" r="5" fill="#1b1610"/>
+            <circle cx="287" cy="318" r="5" fill="#1b1610"/><circle cx="305" cy="318" r="5" fill="#1b1610"/>
+            <text x="325" y="300" font-family="Noto Sans SC" font-size="13" fill="#1b1610">价值网络</text>
+            <text x="325" y="320" font-family="Noto Sans SC" font-size="10.5" fill="#6f675a">谁能赢？</text>
+            <!-- merge to MCTS -->
+            <line x1="95" y1="346" x2="175" y2="412" stroke="#a8422f" stroke-width="1.4" marker-end="url(#arr)" class="pulse"/>
+            <line x1="325" y1="346" x2="245" y2="412" stroke="#a8422f" stroke-width="1.4" marker-end="url(#arr)" class="pulse"/>
+            <!-- MCTS -->
+            <rect x="120" y="418" width="180" height="70" rx="4" fill="#1b1610"/>
+            <text x="210" y="446" text-anchor="middle" font-family="Noto Sans SC" font-size="13.5" fill="#f2ecdf">蒙特卡洛树搜索</text>
+            <text x="210" y="468" text-anchor="middle" font-family="Noto Sans SC" font-size="10.5" fill="#c9a063">推演万千可能，选定一步</text>
+            <line x1="210" y1="488" x2="210" y2="508" stroke="#a8422f" stroke-width="1.4" marker-end="url(#arr)"/>
+            <circle cx="210" cy="514" r="8" fill="#141110"/>
+            <text x="210" y="536" text-anchor="middle" font-family="Noto Sans SC" font-size="11" fill="#6f675a">落子</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TWO MOVES ================= -->
+  <section class="moves" id="moves">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">04 · 神之一手</div>
+        <h2>两记妙手，各自成谜</h2>
+        <p>五番棋里有两步棋被反复提起：一步是机器的「神之一手」，一步是人类的「神之一手」。它们恰好代表了这场对决的两面。</p>
+      </div>
+      <div class="moves-grid">
+        <div class="move-card g2" data-m>
+          <span class="move-tag">AlphaGo · 第2局</span>
+          <h3>第 37 手</h3>
+          <div class="mv">MOVE 37 · 五路肩冲</div>
+          <p>棋盘上贴着边线的第五路，AlphaGo 肩冲一子。这步棋超出了所有职业棋手的预期——评论员一度以为是转播错误。后来的分析显示，人类走这步棋的概率只有约万分之一。它更像一个判断，而非计算。</p>
+          <div class="board" id="moveBoard37"></div>
+        </div>
+        <div class="move-card" data-m>
+          <span class="move-tag">李世石 · 第4局</span>
+          <h3>第 78 手</h3>
+          <div class="mv">MOVE 78 · 神之一手</div>
+          <p>连输三局之后，李世石在中盘凌空一「挖」。AlphaGo 的判断系统被这步棋打乱，随后走出低级失误，投子认输。古力九段称之为「神之一手」。这是人类面对 AlphaGo 赢下的唯一一局棋。</p>
+          <div class="board" id="moveBoard78"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ZERO ================= -->
+  <section id="zero">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">05 · 自学成才</div>
+        <h2>AlphaGo Zero：忘掉人类的棋谱</h2>
+        <p>2017 年 10 月，DeepMind 公布了 AlphaGo Zero。它没有看过任何人类棋谱，只知道规则，从零开始和自己对弈。结果令人沉默：</p>
+      </div>
+      <div class="zero-grid">
+        <div class="zero-stats" data-z>
+          <div class="zstat"><div class="num"><span data-num="3">3</span> 天</div><div class="lab">自我对弈 490 万局，100:0 击败战胜李世石的版本</div></div>
+          <div class="zstat"><div class="num"><span data-num="21">21</span> 天</div><div class="lab">超越此前最强版本 AlphaGo Master</div></div>
+          <div class="zstat"><div class="num"><span data-num="40">40</span> 天</div><div class="lab">成为史上最强围棋程序，等级分 5185</div></div>
+          <div class="zstat"><div class="num"><span data-num="4">4</span> 块</div><div class="lab">TPU——一台机器，取代了上一代的上千块芯片</div></div>
+        </div>
+        <div>
+          <p>AlphaGo 最初靠三千万步人类棋谱启蒙；AlphaGo Zero 证明，这条路其实可以不要。没有人类的「知识」约束，它反而走出了许多人类从未见过的布局。</p>
+          <p>这让围棋界第一次意识到：三千年积累的定式与棋理，可能只是棋盘空间里的一个局部。</p>
+          <p>「Zero」的思路随后被泛化：AlphaZero 用同一套方法自学国际象棋、将棋与围棋，成为三种棋的史上最强；MuZero 更进一步，连规则都不再告诉它——它自己从对弈中总结出规则。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= BEYOND ================= -->
+  <section class="beyond">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">06 · 从棋盘到世界</div>
+        <h2>赢下一盘棋，只是开始</h2>
+        <p>AlphaGo 团队把「搜索 + 学习」的思路带出了棋盘，投向了更难的问题。</p>
+      </div>
+      <div class="b-grid" data-b>
+        <div class="bcard">
+          <div class="no">ALPHAZERO</div>
+          <h3>三种棋的王者</h3>
+          <div class="yr">2017 — 2018</div>
+          <p>一套算法自学国际象棋、将棋、围棋，全部达到超越人类冠军的水平，成为三种棋的史上最强程序。</p>
+          <div class="line"></div>
+        </div>
+        <div class="bcard">
+          <div class="no">MUZERO</div>
+          <h3>连规则都自己学</h3>
+          <div class="yr">2019 — 2020</div>
+          <p>不再被告知游戏规则，只凭观察对局结果总结规则。围棋、国际象棋、将棋与 Atari 游戏，一个模型通吃。</p>
+          <div class="line"></div>
+        </div>
+        <div class="bcard">
+          <div class="no">ALPHAFOLD</div>
+          <h3>诺贝尔化学奖</h3>
+          <div class="yr">2020 — 2024</div>
+          <p>用同源的深度学习思路预测蛋白质三维结构，两年内预测约 2 亿种结构并免费开放。哈萨比斯与江珀因此获得 2024 年诺贝尔化学奖。</p>
+          <div class="line"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= AFTER ================= -->
+  <section id="after">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-no">07 · 落子之后</div>
+        <h2>围棋没有被杀死，它被改变了</h2>
+        <p>AlphaGo 退役了，但棋盘上的变化才刚刚开始。</p>
+      </div>
+      <div class="after-grid">
+        <div class="after-list" data-a>
+          <div class="aitem">
+            <div class="yr">2017 — 至今</div>
+            <h3>职业棋手开始拜 AI 为师</h3>
+            <p>腾讯「绝艺」等围棋 AI 成为国家队训练工具。年轻棋手用 AI 研究布局，人类棋谱出现了过去从未有过的下法。</p>
+          </div>
+          <div class="aitem">
+            <div class="yr">2019</div>
+            <h3>李世石退役</h3>
+            <p>他在告别信中写道：AI 是「无法战胜的存在」。不是因为输棋，而是因为看见了另一个维度的棋。</p>
+          </div>
+          <div class="aitem">
+            <div class="yr">2026.03</div>
+            <h3>十年后，人机再会</h3>
+            <p>人机大战十周年，李世石再次与 AI 对坐棋盘。这一次没有输赢——AI 已从对手变成了棋盘边的老师与工具。</p>
+          </div>
+        </div>
+        <div class="think-q" data-a>
+          <div class="tag">思考 · 讨论</div>
+          <h3>AlphaGo 的「创造性」来自哪里？它与人类的创造力有什么不同？</h3>
+          <p>第 37 手曾被视为创造力的证据。但它的本质，是一个搜索过程在人类从未注意到的角落里，发现了一个胜率更高的点。这种「发现」是创造吗？当你面对一个没有标准答案的问题时，你的思考过程和 AlphaGo 有什么相同与不同？</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="f-grid">
+      <div>
+        <h3>关于本项目</h3>
+        <p>人工智能概论课程 · 项目研究报告（三）<br>项目：围棋国手（博弈决策）<br>参考教材：《人工智能通识》王东、马少平 著，清华大学出版社，2025 年 1 月。教材主张结合案例、思考讨论与实践设计来理解人工智能——本页即按「历史—原理—应用—思考」的结构展开。</p>
+      </div>
+      <div>
+        <h3>关键时间</h3>
+        <p>2015.10 胜樊麾 5:0<br>2016.01 《自然》论文发表<br>2016.03 胜李世石 4:1<br>2017.05 胜柯洁 3:0，随后退役<br>2017.10 AlphaGo Zero 公布<br>2024 AlphaFold 获诺贝尔化学奖</p>
+      </div>
+      <div>
+        <h3>参考资料</h3>
+        <ol class="refs">
+          <li><a href="https://deepmind.google/blog/10-years-of-alphago/" target="_blank" rel="noopener">Google DeepMind · AlphaGo at 10</a></li>
+          <li><a href="https://www.nature.com/articles/nature24270" target="_blank" rel="noopener">Nature (2017) · Mastering the game of Go without human knowledge</a></li>
+          <li><a href="https://deepmind.google/research/alphazero-and-muzero/" target="_blank" rel="noopener">Google DeepMind · AlphaZero and MuZero</a></li>
+          <li><a href="https://www.nobelprize.org/prizes/chemistry/2024/press-release/b/" target="_blank" rel="noopener">诺贝尔奖官网 · 2024 年化学奖公告</a></li>
+          <li><a href="http://sports.sina.com.cn/go/2026-03-10/doc-inhqnvwn6245824.shtml" target="_blank" rel="noopener">新浪体育 · 十年后李世石再战 AI（2026.03）</a></li>
+          <li><a href="https://m.thepaper.cn/newsDetail_forward_33609302" target="_blank" rel="noopener">澎湃新闻 · 第三次围棋人机大战回顾</a></li>
+        </ol>
+      </div>
+    </div>
+    <div class="credit">
+      <span>围棋国手 · AlphaGo — 项目研究报告</span>
+      <span>HTML / CSS / GSAP · GitHub Pages</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/ScrollTrigger.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/SplitText.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  if (!window.gsap) return;
+  gsap.registerPlugin(ScrollTrigger, SplitText);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isDesktop = () => window.matchMedia("(min-width: 901px)").matches;
+
+  /* ---------- go board renderer ---------- */
+  function drawBoard(el, size, stones, marks){
+    if(!el) return;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 220 238"); svg.setAttribute("width","100%");
+    const cell = 200/size, off = 10, wood = "#c9a063", line = "#8a6b3c";
+    let g = document.createElementNS("http://www.w3.org/2000/svg","g");
+    for(let i=0;i<size;i++){
+      let h=document.createElementNS("http://www.w3.org/2000/svg","line");
+      h.setAttribute("x1",off); h.setAttribute("y1",off+i*cell); h.setAttribute("x2",off+(size-1)*cell); h.setAttribute("y2",off+i*cell);
+      h.setAttribute("stroke",line); h.setAttribute("stroke-width",i===0||i===size-1?1.4:0.7); g.appendChild(h);
+      let v=document.createElementNS("http://www.w3.org/2000/svg","line");
+      v.setAttribute("x1",off+i*cell); v.setAttribute("y1",off); v.setAttribute("x2",off+i*cell); v.setAttribute("y2",off+(size-1)*cell);
+      v.setAttribute("stroke",line); v.setAttribute("stroke-width",i===0||i===size-1?1.4:0.7); g.appendChild(v);
+    }
+    // star points
+    const stars = size===19 ? [[3,3],[9,3],[15,3],[3,9],[9,9],[15,9],[3,15],[9,15],[15,15]] : [];
+    stars.forEach(s=>{ let c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+      c.setAttribute("cx",off+s[0]*cell); c.setAttribute("cy",off+s[1]*cell); c.setAttribute("r",3); c.setAttribute("fill",line); g.appendChild(c); });
+    svg.appendChild(g);
+    // stones
+    const grp = document.createElementNS("http://www.w3.org/2000/svg","g");
+    stones.forEach(([x,y,c],idx)=>{
+      const s = document.createElementNS("http://www.w3.org/2000/svg","circle");
+      s.setAttribute("cx",off+x*cell); s.setAttribute("cy",off+y*cell);
+      s.setAttribute("r",cell*0.44); s.setAttribute("class","stone");
+      s.style.transformBox="fill-box"; s.style.transformOrigin="center";
+      if(c==="b"){ s.setAttribute("fill","url(#gB)"); }
+      else { s.setAttribute("fill","url(#gW)"); s.setAttribute("stroke","#b9ae96"); s.setAttribute("stroke-width","1"); }
+      grp.appendChild(s);
+    });
+    // gradients
+    let defs = document.createElementNS("http://www.w3.org/2000/svg","defs");
+    defs.innerHTML = '<radialGradient id="gB" cx="35%" cy="30%" r="75%">'+
+      '<stop offset="0%" stop-color="#3a3733"/><stop offset="100%" stop-color="#0e0d0c"/></radialGradient>'+
+      '<radialGradient id="gW" cx="35%" cy="30%" r="75%">'+
+      '<stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#d8d2c2"/></radialGradient>';
+    svg.appendChild(defs); svg.appendChild(grp);
+    // marks
+    if(marks){ marks.forEach(([x,y,label])=>{
+      const t = document.createElementNS("http://www.w3.org/2000/svg","circle");
+      t.setAttribute("cx",off+x*cell); t.setAttribute("cy",off+y*cell);
+      t.setAttribute("r",cell*0.52); t.setAttribute("fill","none"); t.setAttribute("stroke","#a8422f");
+      t.setAttribute("stroke-width","2.5"); t.setAttribute("class","mark"); grp.appendChild(t);
+    }); }
+    el.appendChild(svg);
+    return grp;
+  }
+
+  /* hero board: 19x19 with a handful of stones */
+  const heroStones = [[3,3,"b"],[15,15,"w"],[3,15,"w"],[15,3,"b"],[9,9,"b"],[6,12,"w"],[12,6,"b"],[4,9,"w"],[14,9,"w"],[9,4,"b"]];
+  const heroGrp = drawBoard(document.getElementById("heroBoard"),19,heroStones,null);
+  /* match boards (9x9, stylized) */
+  drawBoard(document.getElementById("board1"),9,[[4,4,"b"],[4,5,"w"],[5,4,"w"],[5,5,"b"],[2,2,"b"]],null);
+  drawBoard(document.getElementById("board2"),9,[[4,4,"b"],[4,5,"w"],[5,4,"w"],[3,6,"b"],[6,3,"b"]],[[4,4]]);
+  drawBoard(document.getElementById("board3"),9,[[4,4,"b"],[5,5,"w"],[4,5,"w"],[5,4,"b"],[6,6,"b"]],null);
+  /* mini cmp boards */
+  function miniBoard(id,lines,isGo){ const el=document.getElementById(id); if(!el) return;
+    el.innerHTML=""; const cell=120/(lines-1), off=6, wood="#c9a063", line="#8a6b3c";
+    for(let i=0;i<lines;i++){
+      let h=document.createElementNS("http://www.w3.org/2000/svg","line"); h.setAttribute("x1",off); h.setAttribute("y1",off+i*cell); h.setAttribute("x2",off+(lines-1)*cell); h.setAttribute("y2",off+i*cell); h.setAttribute("stroke",line); h.setAttribute("stroke-width","0.8"); el.appendChild(h);
+      let v=document.createElementNS("http://www.w3.org/2000/svg","line"); v.setAttribute("x1",off+i*cell); v.setAttribute("y1",off); v.setAttribute("x2",off+i*cell); v.setAttribute("y2",off+(lines-1)*cell); v.setAttribute("stroke",line); v.setAttribute("stroke-width","0.8"); el.appendChild(v);
+    }
+    if(isGo){ [[2,2],[4,4],[6,2],[2,6],[6,6]].forEach(([x,y])=>{ let c=document.createElementNS("http://www.w3.org/2000/svg","circle"); c.setAttribute("cx",off+x*cell); c.setAttribute("cy",off+y*cell); c.setAttribute("r",2); c.setAttribute("fill",line); el.appendChild(c); }); }
+  }
+  miniBoard("chessMini",9,false); miniBoard("goMini",9,true);
+  /* move boards */
+  drawBoard(document.getElementById("moveBoard37"),9,[[4,4,"b"],[4,5,"w"],[5,4,"w"],[5,5,"b"],[2,5,"b"]],[[0,4]]);
+  drawBoard(document.getElementById("moveBoard78"),9,[[4,4,"b"],[4,5,"w"],[5,4,"w"],[5,5,"b"],[6,4,"w"]],[[6,4]]);
+
+  if (reduced) { document.querySelectorAll("[data-hero],[data-t],[data-d],[data-m],[data-z],[data-b],[data-a]").forEach(e=>e.style.opacity=1); return; }
+
+  /* ---------- hero entrance ---------- */
+  const tl = gsap.timeline({ defaults:{ ease:"power3.out" } });
+  tl.from(".kicker", { y:24, autoAlpha:0, duration:.8 }, .1)
+    .from(".hero .sub", { y:28, autoAlpha:0, duration:.8 }, .28)
+    .from(".fact", { y:24, autoAlpha:0, duration:.8 }, .42);
+  if (document.getElementById("heroTitle")) {
+    const split = SplitText.create("#heroTitle", { type:"chars" });
+    tl.from(split.chars, { yPercent:110, autoAlpha:0, stagger:.045, duration:.9, ease:"power4.out" }, .05);
+  }
+  if (heroGrp) {
+    const stones = heroGrp.querySelectorAll(".stone");
+    gsap.set(stones, { transformOrigin:"50% 50%" });
+    tl.from(stones, { scale:0, duration:.5, ease:"back.out(2.2)", stagger:.07 }, .6);
+  }
+
+  /* ---------- why: 10^170 vs 10^80 reveal ---------- */
+  gsap.from(".n170", { scrollTrigger:{ trigger:".why-grid", start:"top 75%" }, x:-60, autoAlpha:0, duration:1.1, ease:"power3.out" });
+  gsap.from(".n80", { scrollTrigger:{ trigger:".why-grid", start:"top 65%" }, x:60, autoAlpha:0, duration:1.1, ease:"power3.out", delay:.2 });
+  gsap.from(".cmp", { scrollTrigger:{ trigger:".why-grid", start:"top 60%" }, y:30, autoAlpha:0, duration:.8, stagger:.15, ease:"power2.out" });
+
+  /* ---------- match pinned story (desktop) ---------- */
+  if (isDesktop()) {
+    const panels = gsap.utils.toArray("[data-pinned]");
+    const dots = gsap.utils.toArray("[data-dot]");
+    const st = gsap.timeline({
+      scrollTrigger: { trigger:".match", start:"top top", end:"+=2400", scrub:1, pin:true }
+    });
+    // panels are stacked; slide them up one by one, fading content
+    panels.forEach((p,i)=>{
+      if (i>0) st.from(p, { yPercent:100, autoAlpha:0, duration:1.6, ease:"power2.inOut" }, i*1.4);
+      st.from(p.querySelectorAll(".phase-opp,.phase-score,.phase-desc,.board,.match-head"), { y:36, autoAlpha:0, duration:.9, stagger:.08, ease:"power2.out" }, i*1.4+.5);
+      st.to(dots[i], { backgroundColor:"#c9a063", duration:.3 }, i*1.4+.4);
+    });
+  }
+
+  /* ---------- think cards ---------- */
+  gsap.utils.toArray("[data-t]").forEach((el,i)=>{
+    gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 85%" }, x:-40, autoAlpha:0, duration:.9, delay:i*.08, ease:"power2.out" });
+  });
+  gsap.from("[data-d]", { scrollTrigger:{ trigger:".diagram", start:"top 70%" }, y:50, autoAlpha:0, duration:1.1, ease:"power3.out" });
+
+  /* ---------- moves ---------- */
+  gsap.utils.toArray("[data-m]").forEach((el,i)=>{
+    gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 82%" }, y:60, autoAlpha:0, duration:1, delay:i*.15, ease:"power3.out" });
+  });
+
+  /* ---------- zero counters ---------- */
+  gsap.utils.toArray("[data-num]").forEach(el=>{
+    const target = parseInt(el.dataset.num,10);
+    const obj = { v:0 };
+    gsap.to(obj, {
+      v:target, duration:1.6, ease:"power2.out",
+      scrollTrigger:{ trigger:el, start:"top 85%", once:true },
+      onUpdate(){ el.textContent = Math.round(obj.v); }
+    });
+  });
+  gsap.from("[data-z]", { scrollTrigger:{ trigger:".zero-stats", start:"top 80%" }, autoAlpha:0, y:40, duration:1, ease:"power2.out" });
+
+  /* ---------- beyond cards ---------- */
+  gsap.utils.toArray("[data-b] .bcard").forEach((el,i)=>{
+    gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 88%" }, y:44, autoAlpha:0, duration:.9, delay:i*.12, ease:"power2.out" });
+  });
+
+  /* ---------- after ---------- */
+  gsap.utils.toArray("[data-a]").forEach((el,i)=>{
+    gsap.from(el, { scrollTrigger:{ trigger:el, start:"top 85%" }, y:44, autoAlpha:0, duration:1, delay:i*.1, ease:"power2.out" });
+  });
+
+  /* refresh after fonts */
+  window.addEventListener("load", ()=>ScrollTrigger.refresh());
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>ScrollTrigger.refresh());
+})();
+</script>
+</body>
+</html>
